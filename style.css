@@ -195,6 +195,34 @@ table.conj tr.hi td:first-child { border-radius: 8px 0 0 8px; } table.conj tr.hi
 
 .mini { position: fixed; right: 10px; bottom: 6px; width: 120px; z-index: 5; pointer-events: none; }
 
+/* ---- défi chrono ---- */
+.dots { flex: 1; display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+.dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.3); }
+.dot.cur { background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.4); }
+.dot.green { background: var(--green); } .dot.yellow { background: var(--gold); } .dot.red { background: var(--red); }
+.chrono-q { text-align: center; font: 700 3.4rem 'Fredoka', sans-serif; color: var(--purple); margin: 6px 0 12px; }
+.ans { display: inline-block; min-width: 1.8em; border-bottom: 5px solid var(--purple); color: var(--ink); }
+.ans s { color: var(--red); font-size: .6em; }
+.timer { position: relative; height: 20px; background: #eee6f7; border-radius: 99px; overflow: hidden; }
+.timer .t5 { position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; background: rgba(0,0,0,.15); }
+.timer-bar { height: 100%; width: 0; border-radius: 99px; }
+.timer-bar.green { background: var(--green); } .timer-bar.yellow { background: var(--gold); } .timer-bar.red { background: var(--red); }
+.timer-txt { text-align: center; font: 600 1.2rem 'Fredoka', sans-serif; color: var(--soft); margin: 4px 0 12px; }
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 360px; margin: 0 auto; }
+.key { background: #fff; border: 3px solid #e3d8f3; border-radius: 18px; padding: 14px 0; font: 700 1.9rem 'Fredoka', sans-serif; box-shadow: 0 5px 0 #d2c3ea; touch-action: manipulation; }
+.key:active { transform: translateY(3px); box-shadow: none; }
+.key.alt { background: #f3ecff; } .key.ok { background: var(--green); color: #fff; border-color: var(--green); box-shadow: 0 5px 0 #1f8a51; }
+.chrono-fb { text-align: center; font-size: 1.25rem; min-height: 1.8em; margin-top: 14px; }
+.qcard.flash-green { box-shadow: 0 0 0 6px var(--green), 0 10px 30px rgba(0,0,0,.3); }
+.qcard.flash-yellow { box-shadow: 0 0 0 6px var(--gold), 0 10px 30px rgba(0,0,0,.3); }
+.qcard.flash-red { box-shadow: 0 0 0 6px var(--red), 0 10px 30px rgba(0,0,0,.3); }
+.legend { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; color: #fff; margin-top: 12px; font-size: .95rem; }
+.legend span { display: flex; align-items: center; gap: 5px; }
+.chips, .chrono-sum { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 12px 0; }
+.chip { display: inline-flex; flex-direction: column; align-items: center; border-radius: 14px; padding: 6px 12px; font-weight: 700; border: 3px solid; }
+.chip small { font-weight: 400; font-size: .8rem; }
+.chip.green { border-color: var(--green); background: #e6f8ee; } .chip.yellow { border-color: var(--gold); background: #fff6d6; } .chip.red { border-color: var(--red); background: #ffe8e8; }
+
 /* ---- résultat ---- */
 .result { background: var(--card); border-radius: var(--radius); padding: 22px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
 .result .rabbit-wrap { margin: 0 auto; width: 170px; }
@@ -227,6 +255,16 @@ table.conj tr.hi td:first-child { border-radius: 8px 0 0 8px; } table.conj tr.hi
 .ptable .stars { font-size: 1rem; }
 .wlist { columns: 2; }
 .small { color: var(--soft); font-size: .95rem; }
+.parents h3 { margin: 16px 0 6px; font-family: 'Fredoka', sans-serif; }
+.parents h3::first-letter { text-transform: uppercase; }
+.share-box { background: #f3ecff; border-radius: 16px; padding: 14px 16px; display: grid; gap: 10px; margin-bottom: 16px; }
+.share-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.share-btns .btn-main { margin: 0; }
+.share-box textarea { width: 100%; font: inherit; font-size: .9rem; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.kpis div { background: #fff; border-radius: 14px; padding: 10px; text-align: center; box-shadow: 0 3px 0 #e3d8f3; }
+.kpis b { display: block; font: 700 1.6rem 'Fredoka', sans-serif; color: var(--purple); }
+.kpis span { color: var(--soft); font-size: .9rem; }
 .parents input { font: inherit; padding: 6px 10px; border-radius: 10px; border: 2px solid #d2c3ea; }
 
 /* ---- effets ---- */
@@ -245,6 +283,9 @@ table.conj tr.hi td:first-child { border-radius: 8px 0 0 8px; } table.conj tr.hi
   .options.two { grid-template-columns: 1fr 1fr; }
   .grid { grid-template-columns: repeat(3, 1fr); }
   .mini { width: 80px; }
+  .chrono .mini { display: none; }
+  .chrono-q { font-size: 2.6rem; }
+  .key { padding: 10px 0; font-size: 1.7rem; }
   .wlist { columns: 1; }
   .logo { font-size: 1.25rem; }
 }

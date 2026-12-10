@@ -3,8 +3,8 @@
    ============================================================ */
 
 const STORE = 'pirouette.v1';
-const DEFAULT = { name: 'Elena', carrots: 5, owned: [], eq: {}, best: {}, plays: {}, last: {}, words: {}, day: 1, sound: true, seenIntro: false };
-let S = Object.assign({}, DEFAULT, JSON.parse(localStorage.getItem(STORE) || '{}'));
+const DEFAULT = { name: 'Elena', carrots: 5, owned: [], eq: {}, best: {}, plays: {}, last: {}, words: {}, facts: {}, history: [], day: 1, sound: true, seenIntro: false };
+let S = Object.assign(JSON.parse(JSON.stringify(DEFAULT)), JSON.parse(localStorage.getItem(STORE) || '{}'));
 const save = () => localStorage.setItem(STORE, JSON.stringify(S));
 const $app = document.getElementById('app');
 
@@ -164,12 +164,17 @@ function renderWorld(id) {
 let G = null;
 function startGame(id) {
   const g = game(id);
-  G = { g, qs: g.make(), i: 0, score: 0, earned: 0, wrong: [], retry: false, locked: false, sel: new Set() };
+  G = newGame(g);
   const target = '#jeu/' + id;
   if (location.hash === target) { window.scrollTo(0, 0); showQ(); } else location.hash = target;
 }
 
+function newGame(g) {
+  return { g, qs: g.make(), i: 0, score: 0, earned: 0, wrong: [], retry: false, locked: false, sel: new Set(), res: [], start: Date.now() };
+}
+
 function showQ() {
+  if (G.g.chrono) return showChrono();
   const q = G.qs[G.i]; G.locked = false; G.sel = new Set();
   const n = G.qs.length, w = world(G.g.world);
   const label = o => (q.labels && q.labels[o]) || o;
@@ -267,17 +272,23 @@ function nextQ() {
   finish();
 }
 
+/* Enregistre une partie terminée : meilleur score + historique pour les parents */
+function record(id, score, total, stars, note) {
+  S.best[id] = Math.max(S.best[id] || 0, stars);
+  S.plays[id] = (S.plays[id] || 0) + 1;
+  S.last[id] = `${score}/${total}`;
+  S.history.push({ d: new Date().toISOString(), g: id, s: score, n: total, st: stars, sec: Math.round((Date.now() - G.start) / 1000), note });
+  if (S.history.length > 300) S.history = S.history.slice(-300);
+  save();
+}
+
 function finish() {
   const total = G.mainTotal || G.qs.length, pct = G.score / total;
   const stars = pct >= 0.9 ? 3 : pct >= 0.7 ? 2 : pct >= 0.5 ? 1 : 0;
   const id = G.g.id, prev = S.best[id] || 0;
-  let bonus = 0;
-  if (stars === 3) bonus = 5;
+  const bonus = stars === 3 ? 5 : 0;
   S.carrots += bonus;
-  S.best[id] = Math.max(prev, stars);
-  S.plays[id] = (S.plays[id] || 0) + 1;
-  S.last[id] = `${G.score}/${total}`;
-  save();
+  record(id, G.score, total, stars, G.wrong.length ? `${G.wrong.length} erreur(s) revue(s)` : 'sans faute');
   const nextItem = ITEMS.find(it => !S.owned.includes(it.id));
   const msg = stars === 3 ? `Fantastique ${kidName()} ! Tu as retrouvé une formule magique !` : stars === 2 ? 'Très bien ! Encore un petit effort pour la 3e étoile.' : stars === 1 ? 'C\'est un bon début ! Rejoue pour gagner plus d\'étoiles.' : 'Courage ! Relis la leçon avec Pirouette et réessaie.';
   $app.innerHTML = `${header("go('#')")}
@@ -348,23 +359,184 @@ function shopClick(id) {
   save(); renderShop(); mood(document.getElementById('rb'), 'dance'); sparkle();
 }
 
+/* ---------- Défi chrono ---------- */
+const fmtS = s => s.toFixed(1).replace('.', ',') + ' s';
+const colorOf = (ok, dt) => !ok ? 'red' : dt < 5 ? 'green' : dt < 10 ? 'yellow' : 'red';
+
+function showChrono() {
+  const q = G.qs[G.i], n = G.qs.length;
+  G.input = ''; G.locked = false;
+  $app.innerHTML = `<div class="game chrono" style="--c:#3cc47c">
+    <div class="topbar">
+      <button class="btn-icon" onclick="quitGame()" aria-label="Quitter">✕</button>
+      <div class="dots">${G.qs.map((_, k) => `<span class="dot ${G.res[k] ? G.res[k].color : k === G.i ? 'cur' : ''}"></span>`).join('')}</div>
+      <span class="pill carrots">🥕 <b id="carrots">${S.carrots}</b></span>
+    </div>
+    <div class="qcard" id="qc">
+      <div class="qtitle">⏱️ Défi chrono · ${G.i + 1} / ${n}</div>
+      <div class="chrono-q">${q.a} × ${q.b} = <span class="ans" id="ans">?</span></div>
+      <div class="timer"><div class="timer-bar green" id="tb"></div><span class="t5"></span></div>
+      <div class="timer-txt" id="tt">0,0 s</div>
+      <div class="keypad">
+        ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button class="key" onclick="key('${d}')">${d}</button>`).join('')}
+        <button class="key alt" onclick="key('back')" aria-label="Effacer">⌫</button><button class="key" onclick="key('0')">0</button><button class="key ok" onclick="key('ok')" aria-label="Valider">✓</button>
+      </div>
+      <div class="chrono-fb" id="cfb">Tape le résultat. S'il est juste, il est validé tout seul !</div>
+    </div>
+    <div class="legend"><span><i class="dot green"></i> moins de 5 s</span><span><i class="dot yellow"></i> moins de 10 s</span><span><i class="dot red"></i> plus de 10 s ou erreur</span></div>
+    <div class="mini rabbit-wrap idle" id="rb">${rabbitSVG()}</div>
+  </div>`;
+  G.t0 = performance.now();
+  cancelAnimationFrame(G.raf);
+  const tick = () => {
+    const tb = document.getElementById('tb');
+    if (!G || G.locked || !tb) return;
+    const dt = (performance.now() - G.t0) / 1000;
+    tb.style.width = Math.min(dt / 10, 1) * 100 + '%';
+    tb.className = 'timer-bar ' + colorOf(true, dt);
+    document.getElementById('tt').textContent = fmtS(dt);
+    G.raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function key(k) {
+  if (!G || !G.g.chrono || G.locked || !document.getElementById('ans')) return;
+  const q = G.qs[G.i];
+  if (k === 'back') G.input = G.input.slice(0, -1);
+  else if (k === 'ok') { if (G.input) chronoAnswer(false); return; }
+  else if (G.input.length < 3) G.input += k;
+  document.getElementById('ans').textContent = G.input || '?';
+  if (+G.input === q.c) chronoAnswer(true);
+}
+
+function chronoAnswer(ok) {
+  G.locked = true; cancelAnimationFrame(G.raf);
+  const q = G.qs[G.i], dt = (performance.now() - G.t0) / 1000, color = colorOf(ok, dt);
+  G.res[G.i] = Object.assign({}, q, { dt, ok, color, typed: G.input });
+  const fk = Math.min(q.a, q.b) + '×' + Math.max(q.a, q.b), f = S.facts[fk] || { n: 0, wrong: 0, slow: 0, t: 0 };
+  f.n++; f.t += dt; if (!ok) f.wrong++; else if (dt >= 5) f.slow++;
+  S.facts[fk] = f;
+  const gain = color === 'green' ? 2 : color === 'yellow' ? 1 : 0;
+  if (ok) G.score++;
+  if (gain) { G.earned += gain; S.carrots += gain; const c = document.getElementById('carrots'); c.textContent = S.carrots; c.parentElement.classList.add('bump'); }
+  save();
+  document.getElementById('qc').classList.add('flash-' + color);
+  document.getElementById('tb').className = 'timer-bar ' + color;
+  const ans = document.getElementById('ans');
+  if (!ok) ans.innerHTML = `<s>${G.input}</s> ${q.c}`;
+  document.getElementById('cfb').innerHTML = !ok ? `Oups ! ${q.a} × ${q.b} = <b>${q.c}</b>`
+    : color === 'green' ? `⚡ Éclair ! ${fmtS(dt)} <span class="plus">+2 🥕</span>`
+    : color === 'yellow' ? `👍 Bien ! ${fmtS(dt)} <span class="plus">+1 🥕</span>`
+    : `🐢 Juste, mais un peu lent : ${fmtS(dt)}`;
+  const rb = document.getElementById('rb');
+  if (ok) { sfx.ok(); mood(rb, color === 'red' ? 'idle' : 'happy'); } else { sfx.ko(); mood(rb, 'sad'); }
+  G.timer = setTimeout(() => { G.i++; if (G.i < G.qs.length) showChrono(); else finishChrono(); }, ok ? 800 : 2000);
+}
+
+function finishChrono() {
+  const r = G.res, nG = r.filter(x => x.color === 'green').length, nY = r.filter(x => x.color === 'yellow').length, nR = r.length - nG - nY;
+  const stars = nG >= 12 ? 3 : nG + nY >= 12 ? 2 : G.score >= 8 ? 1 : 0;
+  const bonus = stars === 3 ? 5 : 0, prevBest = S.chronoBest || 0;
+  S.carrots += bonus;
+  if (nG > prevBest) S.chronoBest = nG;
+  const avg = r.reduce((s, x) => s + x.dt, 0) / r.length;
+  record(G.g.id, G.score, r.length, stars, `🟢 ${nG} · 🟡 ${nY} · 🔴 ${nR} · moyenne ${fmtS(avg)}`);
+  const redo = r.filter(x => x.color !== 'green');
+  $app.innerHTML = `${header("go('#')")}
+  <section class="result">
+    <div class="rabbit-wrap ${stars >= 2 ? 'dance' : 'idle'}" id="rb">${rabbitSVG()}</div>
+    <h1>⏱️ Défi chrono des tables</h1>
+    <div class="big-stars">${starsHTML(stars)}</div>
+    <div class="chrono-sum"><span class="chip green">🟢 ${nG} rapide${nG > 1 ? 's' : ''}</span><span class="chip yellow">🟡 ${nY} moyen${nY > 1 ? 's' : ''}</span><span class="chip red">🔴 ${nR} lent${nR > 1 ? 's' : ''} ou faux</span></div>
+    <p class="score">${G.score} / ${r.length} justes · temps moyen ${fmtS(avg)}</p>
+    ${nG > prevBest && prevBest > 0 ? `<p class="record">🏆 Nouveau record : ${nG} réponses éclair !</p>` : ''}
+    <p class="earned">Tu as gagné <b>${G.earned + bonus} 🥕</b>${bonus ? ` (dont ${bonus} de bonus 3 étoiles !)` : ''}</p>
+    <div class="chips">${r.map(x => `<span class="chip ${x.color}">${x.a} × ${x.b} = ${x.c}<small>${x.ok ? fmtS(x.dt) : 'tapé ' + x.typed}</small></span>`).join('')}</div>
+    ${redo.length ? `<p class="msg">Pirouette te conseille de réviser : <b>${redo.map(x => `${x.a} × ${x.b}`).join(', ')}</b></p>` : `<p class="msg">Toutes en moins de 5 secondes : tu es une vraie fusée ! 🚀</p>`}
+    <div class="result-btns">
+      <button class="btn-main" onclick="startGame('chrono')">🔁 Rejouer</button>
+      <button class="btn-main alt" onclick="go('#monde/nombres')">🗺️ Autres jeux</button>
+      <button class="btn-main alt" onclick="go('#')">🏠 Accueil</button>
+    </div>
+  </section>`;
+  if (stars >= 1) { sfx.win(); confetti(stars); }
+}
+
 /* ---------- Espace parents ---------- */
-function renderParents() {
+const dayKey = iso => new Date(iso).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const hm = iso => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const mins = s => s < 60 ? `${s} s` : `${Math.round(s / 60)} min`;
+const W = id => (AUDIO_DATA.dictee.find(w => w.id === id) || { w: id }).w;
+const starTxt = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+
+function parentData() {
+  const days = {};
+  for (const h of S.history) { const k = dayKey(h.d); (days[k] = days[k] || []).push(h); }
   const words = Object.entries(S.words).filter(([, v]) => v.wrong > 0).sort((a, b) => b[1].wrong - a[1].wrong);
-  const W = id => (AUDIO_DATA.dictee.find(w => w.id === id) || { w: id }).w;
+  const facts = Object.entries(S.facts).map(([k, v]) => ({ k, ...v, avg: v.t / v.n }))
+    .filter(f => f.wrong || f.slow).sort((a, b) => (b.wrong * 2 + b.slow) - (a.wrong * 2 + a.slow) || b.avg - a.avg);
+  return { days, words, facts };
+}
+
+function buildReport() {
+  const { days, words, facts } = parentData();
+  const L = [`Bilan de ${kidName()} — Pirouette, le lapin magique`, `${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ⭐ ${totalStars()}/${maxStars} étoiles · 🥕 ${S.carrots} carottes`, ''];
+  for (const [d, hs] of Object.entries(days)) {
+    L.push(`📅 ${d} : ${hs.length} partie(s), ${mins(hs.reduce((s, h) => s + h.sec, 0))}`);
+    for (const h of hs) L.push(`  ${hm(h.d)} ${game(h.g).title} : ${h.s}/${h.n} ${starTxt(h.st)}${h.note ? ' (' + h.note + ')' : ''}`);
+    L.push('');
+  }
+  if (!S.history.length) L.push('Aucune partie terminée pour l\'instant.', '');
+  if (facts.length) L.push(`✖️ Tables à revoir : ${facts.slice(0, 10).map(f => `${f.k}${f.wrong ? ` (${f.wrong} erreur${f.wrong > 1 ? 's' : ''})` : ' (lent)'}`).join(', ')}`);
+  if (words.length) L.push(`✏️ Mots à revoir : ${words.slice(0, 15).map(([id]) => W(id)).join(', ')}`);
+  return L.join('\n');
+}
+
+async function shareReport() {
+  const text = buildReport(), out = document.getElementById('share-out');
+  if (navigator.share) { try { await navigator.share({ title: `Bilan de ${kidName()}`, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); out.innerHTML = '✅ Bilan copié : colle-le dans un message (WhatsApp, SMS, e-mail).'; }
+  catch (e) { out.innerHTML = `<textarea rows="10" readonly>${text}</textarea>`; }
+}
+function mailReport() {
+  location.href = `mailto:?subject=${encodeURIComponent('Bilan de ' + kidName() + ' — Pirouette')}&body=${encodeURIComponent(buildReport())}`;
+}
+
+function renderParents() {
+  const { days, words, facts } = parentData();
+  const today = days[dayKey(new Date().toISOString())] || [];
   $app.innerHTML = `${header("go('#')")}
   <section class="parents">
     <h1>Espace parents</h1>
-    <p>Progression enregistrée sur cet appareil (navigateur). Une partie = 10 questions ; les questions ratées sont reposées une fois à la fin, sans compter dans la note.</p>
+    <div class="share-box">
+      <div><b>Recevoir le bilan</b><br><span class="small">À la fin de la journée, ${kidName()} (ou la personne qui la garde) appuie ici et vous envoie le bilan par WhatsApp, SMS ou e-mail.</span></div>
+      <div class="share-btns"><button class="btn-main" onclick="shareReport()">📤 Envoyer le bilan</button><button class="btn-main alt" onclick="mailReport()">✉️ Par e-mail</button></div>
+      <div id="share-out" class="small"></div>
+    </div>
+    <div class="kpis">
+      <div><b>${today.length}</b><span>parties aujourd'hui</span></div>
+      <div><b>${mins(today.reduce((s, h) => s + h.sec, 0))}</b><span>de jeu aujourd'hui</span></div>
+      <div><b>${totalStars()} / ${maxStars}</b><span>étoiles</span></div>
+      <div><b>${S.chronoBest || 0} / 15</b><span>record chrono (verts)</span></div>
+    </div>
+    <h2>Journal des parties</h2>
+    ${S.history.length ? Object.entries(days).reverse().map(([d, hs]) => `<h3>${d} · ${hs.length} partie(s), ${mins(hs.reduce((s, h) => s + h.sec, 0))}</h3>
+      <table class="ptable"><tr><th>Heure</th><th>Jeu</th><th>Score</th><th>Étoiles</th><th>Durée</th><th>Détail</th></tr>
+      ${hs.slice().reverse().map(h => `<tr><td>${hm(h.d)}</td><td>${game(h.g).emoji} ${game(h.g).title}</td><td>${h.s}/${h.n}</td><td>${starsHTML(h.st)}</td><td>${mins(h.sec)}</td><td class="small">${h.note || ''}</td></tr>`).join('')}</table>`).join('')
+      : '<p>Aucune partie terminée pour l\'instant.</p>'}
+    <h2>Meilleur score par jeu</h2>
     <table class="ptable"><tr><th>Jeu</th><th>Parties</th><th>Dernier score</th><th>Meilleur</th></tr>
       ${GAMES.map(g => `<tr><td>${g.emoji} ${g.title}</td><td>${S.plays[g.id] || 0}</td><td>${S.last[g.id] || '–'}</td><td>${starsHTML(S.best[g.id] || 0)}</td></tr>`).join('')}
     </table>
+    <h2>Tables de multiplication à revoir</h2>
+    ${facts.length ? `<ul class="wlist">${facts.slice(0, 16).map(f => `<li><b>${f.k}</b> — ${f.wrong ? `${f.wrong} erreur${f.wrong > 1 ? 's' : ''}, ` : ''}${f.slow} lente${f.slow > 1 ? 's' : ''}, moyenne ${fmtS(f.avg)}</li>`).join('')}</ul>` : '<p>Rien à signaler (d\'après le défi chrono).</p>'}
     <h2>Mots de dictée à retravailler</h2>
     ${words.length ? `<ul class="wlist">${words.map(([id, v]) => `<li><b>${W(id)}</b> — ${v.wrong} erreur${v.wrong > 1 ? 's' : ''} / ${v.seen} fois</li>`).join('')}</ul>` : '<p>Aucune erreur pour l\'instant.</p>'}
-    <p class="small">Les mots ratés reviennent plus souvent dans les dictées suivantes.</p>
+    <p class="small">Les mots ratés reviennent plus souvent dans les dictées suivantes. Une partie = 10 questions ; les questions ratées sont reposées une fois à la fin, sans compter dans la note. Tout est enregistré sur cet appareil uniquement.</p>
     <h2>Réglages</h2>
     <p><label>Prénom : <input id="nm" value="${kidName()}" maxlength="20"></label> <button class="btn-main alt small" onclick="S.name=document.getElementById('nm').value.trim()||'Elena';save();renderParents()">Enregistrer</button></p>
-    <p><button class="btn-main alt small" onclick="if(confirm('Tout remettre à zéro (carottes, étoiles, accessoires) ?')){localStorage.removeItem(STORE);S=Object.assign({},DEFAULT);go('#')}">Remettre à zéro</button></p>
+    <p><button class="btn-main alt small" onclick="if(confirm('Tout remettre à zéro (carottes, étoiles, accessoires) ?')){localStorage.removeItem(STORE);S=JSON.parse(JSON.stringify(DEFAULT));go('#')}">Remettre à zéro</button></p>
   </section>`;
 }
 
@@ -375,7 +547,7 @@ function route() {
   const h = location.hash.slice(1).split('/');
   window.scrollTo(0, 0);
   if (h[0] === 'monde') return renderWorld(h[1]);
-  if (h[0] === 'jeu') { if (!G || G.g.id !== h[1]) { const g = game(h[1]); if (!g) return go('#'); G = { g, qs: g.make(), i: 0, score: 0, earned: 0, wrong: [], retry: false }; } return showQ(); }
+  if (h[0] === 'jeu') { if (!G || G.g.id !== h[1]) { const g = game(h[1]); if (!g) return go('#'); G = newGame(g); } return showQ(); }
   if (h[0] === 'terrier') return renderShop();
   if (h[0] === 'parents') return renderParents();
   G = null;
@@ -384,6 +556,12 @@ function route() {
 window.addEventListener('hashchange', route);
 document.addEventListener('keydown', e => {
   if (!G || !document.querySelector('.game')) return;
+  if (G.g.chrono) {
+    if (/^[0-9]$/.test(e.key)) key(e.key);
+    else if (e.key === 'Backspace') key('back');
+    else if (e.key === 'Enter') key('ok');
+    return;
+  }
   if (e.key === 'Enter' && G.locked) nextQ();
   const k = parseInt(e.key, 10); if (!G.locked && k >= 1 && k <= 4) { const b = document.querySelectorAll('.opt')[k - 1]; if (b) answer(k - 1); }
 });

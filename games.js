@@ -83,6 +83,20 @@ function makeTables() {
   return qs;
 }
 
+/* Défi chrono : 15 multiplications différentes, tables de 2 à 10 */
+function makeChrono() {
+  const all = [];
+  for (let a = 2; a <= 10; a++) for (let b = 2; b <= 10; b++) all.push({ a, b, c: a * b });
+  const seen = new Set(), qs = [];
+  for (const f of shuffle(all)) {
+    const k = Math.min(f.a, f.b) + 'x' + Math.max(f.a, f.b);
+    if (seen.has(k)) continue;
+    seen.add(k); qs.push(f);
+    if (qs.length === 15) break;
+  }
+  return qs;
+}
+
 /* ---------- Château des Formes ---------- */
 
 const ANGLE_LETTERS = [['B', 'A', 'C'], ['E', 'D', 'F'], ['M', 'O', 'N'], ['R', 'S', 'T'], ['K', 'L', 'J'], ['X', 'Y', 'Z'], ['P', 'Q', 'R']];
@@ -347,6 +361,7 @@ const GAMES = [
   { id: 'chasse', world: 'nombres', emoji: '🥕', title: 'La chasse aux multiples', desc: 'Trouve tous les multiples cachés.', make: makeChasse },
   { id: 'multiples', world: 'nombres', emoji: '🔍', title: 'Multiple ou pas ?', desc: 'Oui ou non ? Et trouve l\'intrus !', make: makeMultiples },
   { id: 'tables', world: 'nombres', emoji: '✖️', title: 'Les tables magiques', desc: 'Révise tes tables de multiplication.', make: makeTables },
+  { id: 'chrono', world: 'nombres', emoji: '⏱️', title: 'Défi chrono des tables', desc: '15 multiplications : vert en moins de 5 s, jaune en moins de 10 s !', make: makeChrono, chrono: true },
   { id: 'angles', world: 'formes', emoji: '📐', title: "L'angle mystère", desc: 'Aigu, droit ou obtus ?', make: makeAngles },
   { id: 'polygones', world: 'formes', emoji: '🔷', title: 'Les polygones', desc: 'Triangle, losange, hexagone…', make: makePolygones },
   { id: 'cercle', world: 'formes', emoji: '⭕', title: 'Le cercle magique', desc: 'Centre, rayon, diamètre, disque.', make: makeCercle },
@@ -361,6 +376,6 @@ const GAMES = [
 ];
 
 const MISSIONS = {
-  1: ['dictee8', 'chasse', 'angles', 'conj', 'cc'],
-  2: ['dictee9', 'sons', 'polygones', 'cercle', 'sujet', 'quiz']
+  1: ['dictee8', 'chasse', 'chrono', 'angles', 'conj', 'cc'],
+  2: ['dictee9', 'sons', 'chrono', 'polygones', 'cercle', 'sujet', 'quiz']
 };
