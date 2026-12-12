@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Pirouette — vérification</title>
   <style>
-    body { font: 16px/1.5 system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; }
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; }
     .ok { color: #1f8a51; } .ko { color: #c62828; }
     table { border-collapse: collapse; } td, th { border-bottom: 1px solid #ddd; padding: 4px 10px; text-align: left; }
     pre { background: #f6f6f6; padding: 10px; white-space: pre-wrap; }
@@ -13,25 +13,30 @@
 </head>
 <body>
   <h1>Pirouette — vérification</h1>
-  <p>Génère 200 parties par jeu et contrôle chaque question, puis vérifie le contenu et les fichiers audio. À ouvrir via le serveur local (<code>py -m http.server 8765</code>), pas en double-cliquant le fichier.</p>
+  <p>Fabrique des centaines de parties et de courses, contrôle chaque question, le contenu, les règles de la saison 2 et les fichiers audio. À ouvrir via le serveur local (<code>py -m http.server 8765</code>), pas en double-cliquant le fichier. Ne touche pas à la progression enregistrée.</p>
   <div id="out">En cours…</div>
   <script>
   // Charge toujours la version actuelle des fichiers (jamais celle du cache du navigateur)
   const load = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = `${src}?t=${Date.now()}`; s.onload = ok; s.onerror = () => ko(new Error(src)); document.head.appendChild(s); });
   (async () => {
-    try { await load('data.js'); await load('games.js'); }
+    try { for (const f of ['data.js', 'data2.js', 'games.js', 'games2.js']) await load(f); }
     catch (e) { document.getElementById('out').innerHTML = `<h2 class="ko">Fichier illisible : ${e.message}</h2>`; return; }
-    if (typeof AUDIO_DATA === 'undefined' || typeof GAMES === 'undefined') {
-      document.getElementById('out').innerHTML = '<h2 class="ko">Erreur de syntaxe dans data.js ou games.js : ouvrir la console du navigateur (F12) pour la ligne.</h2>';
+    if (typeof AUDIO_DATA === 'undefined' || typeof S2DATA === 'undefined' || typeof GAMES === 'undefined' || typeof RUNS === 'undefined' || typeof migrate === 'undefined') {
+      document.getElementById('out').innerHTML = '<h2 class="ko">Erreur de syntaxe dans data.js, data2.js, games.js ou games2.js : ouvrir la console du navigateur (F12) pour la ligne.</h2>';
       document.title = '❌ ' + document.title; return;
     }
-    const problems = [], rows = [], RUNS = 200;
+    const problems = [], rows = [], sims = [], N = 200;
     const bad = (where, what) => problems.push(`${where} : ${what}`);
+    const checkChoice = (where, q) => {
+      if (!q.options.includes(q.answer)) bad(where, `réponse absente : ${q.answer} / ${q.options}`);
+      if (new Set(q.options).size !== q.options.length) bad(where, 'options en double : ' + q.options);
+      if (q.options.length < 2) bad(where, 'moins de 2 options');
+    };
 
-    // 1. Chaque jeu, 200 parties
-    for (const g of GAMES) {
+    // 1. Chaque jeu calme, 200 parties
+    for (const g of GAMES.filter(g => !g.run)) {
       let n = 0;
-      for (let r = 0; r < RUNS; r++) {
+      for (let r = 0; r < N; r++) {
         let qs;
         try { qs = g.make(); } catch (e) { bad(g.id, 'erreur ' + e.message); break; }
         n = qs.length;
@@ -40,45 +45,137 @@
           if (/undefined|NaN/.test(s)) { bad(g.id, 'valeur vide : ' + s.slice(0, 140)); continue; }
           if (g.chrono) { if (q.c !== q.a * q.b) bad(g.id, `${q.a}×${q.b}≠${q.c}`); continue; }
           if (q.type === 'grid') { if (q.numbers.length !== 12 || new Set(q.numbers).size !== 12 || !q.correct.length) bad(g.id, 'grille ' + q.numbers); continue; }
-          if (!q.options.includes(q.answer)) bad(g.id, `réponse absente : ${q.answer} / ${q.options}`);
-          if (new Set(q.options).size !== q.options.length) bad(g.id, 'options en double : ' + q.options);
-          if (q.options.length < 2) bad(g.id, 'moins de 2 options');
+          if (q.type === 'phrase') { q.targets.forEach(t => { if (!t.options.includes(t.a) || new Set(t.options).size !== t.options.length) bad(g.id, 'cible ' + t.a); }); continue; }
+          checkChoice(g.id, q);
         }
       }
       if (g.chrono) { const k = new Set(g.make().map(q => Math.min(q.a, q.b) + 'x' + Math.max(q.a, q.b))); if (k.size !== 15) bad(g.id, 'multiplications en double'); }
-      rows.push([g.id, g.title, n]);
+      rows.push([g.id, g.title, n + ' questions × 200']);
     }
 
-    // 2. Catalogue
-    const ids = GAMES.map(g => g.id);
-    if (new Set(ids).size !== ids.length) bad('GAMES', 'id en double');
-    GAMES.forEach(g => { if (!WORLDS.find(w => w.id === g.world)) bad(g.id, 'monde inconnu ' + g.world); });
-    Object.entries(MISSIONS).forEach(([d, l]) => l.forEach(id => { if (!ids.includes(id)) bad('MISSIONS ' + d, 'jeu inconnu ' + id); }));
+    // 2. Chaque course : 100 paquets de 30 questions, une seule bonne réponse, distracteurs fabriqués à partir de gap
+    for (const g of GAMES.filter(g => g.run)) {
+      for (let r = 0; r < 100; r++) {
+        const deck = makeDeck(g.id);
+        for (let i = 0; i < 30; i++) {
+          const q = deck.next(), where = `${g.id} ${q.key}`;
+          if (/undefined|NaN/.test(JSON.stringify(q))) { bad(where, 'valeur vide'); continue; }
+          if (q.kind === 'keypad') { if (+q.answer !== q.a * q.b) bad(where, 'calcul faux'); continue; }
+          if (q.kind === 'type') { if (!q.answer || !q.answer.trim()) bad(where, 'rien à taper'); continue; }
+          checkChoice(where, q);
+          if (q.wordId && !q.tiles) {
+            const allowed = wrongsOf(wordById(q.wordId));
+            q.options.filter(o => o !== q.answer).forEach(o => { if (!allowed.includes(o)) bad(where, 'distracteur inconnu ' + o); });
+          }
+        }
+      }
+      rows.push([g.id, g.title, '100 paquets × 30']);
+    }
 
-    // 3. Dictées
-    const W = AUDIO_DATA.dictee, wids = W.map(w => w.id);
-    if (new Set(wids).size !== wids.length) bad('dictée', 'id en double');
-    W.forEach(w => {
-      if (!/^[a-z0-9]+$/.test(w.id)) bad('dictée ' + w.id, 'id avec accent ou symbole');
-      if (w.opts.length !== 3 || new Set(w.opts).size !== 3) bad('dictée ' + w.id, 'il faut 3 fausses orthographes différentes');
-      if (w.opts.includes(w.w)) bad('dictée ' + w.id, 'la bonne orthographe est aussi parmi les fausses');
-      if (![1, 2, 3].includes(w.s)) bad('dictée ' + w.id, 'étoiles invalides');
+    // 3. Les mots : un seul changement (dans les crochets), jamais un autre mot de la liste
+    const ids = ALL_WORDS.map(w => w.id), spell = new Set(ALL_WORDS.map(w => w.w));
+    if (ALL_WORDS.length !== 97) bad('mots', `${ALL_WORDS.length} mots au lieu de 97`);
+    if (new Set(ids).size !== ids.length) bad('mots', 'id en double');
+    ALL_WORDS.forEach(w => {
+      const where = 'mot ' + w.id;
+      if (!/^[a-z0-9]+$/.test(w.id)) bad(where, 'id avec accent ou symbole');
+      if ((w.gap.match(/\[/g) || []).length !== 1) bad(where, 'il faut un seul [..] dans gap');
+      if (w.gap.replace(/[[\]]/g, '') !== w.w) bad(where, `gap ≠ mot : ${w.gap}`);
+      if (!Array.isArray(w.alt) || w.alt.length !== 3 || new Set(w.alt).size !== 3) bad(where, 'il faut 3 alt différents');
+      const g = gapParts(w);
+      wrongsOf(w).forEach((x, i) => {
+        if (x === w.w || w.alt[i] === g.mid) bad(where, 'une fausse orthographe = le mot');
+        if (spell.has(x)) bad(where, `fausse orthographe = autre mot de la liste : ${x}`);
+      });
+      if (![1, 2, 3].includes(w.s)) bad(where, 'étoiles invalides');
+      if (!['nom', 'verbe', 'adj', 'mot'].includes(w.cat)) bad(where, 'cat invalide');
     });
     SONS.forEach(s => { if (!s.gap.includes('▢')) bad('sons ' + s.audio, 'pas de ▢'); });
 
-    // 4. Fichiers audio
-    const audio = [...new Set([...wids, ...AUDIO_DATA.extra.map(x => x.id), ...SONS.map(s => s.audio)])];
-    for (const id of audio) {
-      const r = await fetch(`audio/${id}.mp3`, { method: 'HEAD' }).catch(() => ({ ok: false }));
-      if (!r.ok) bad('audio', `audio/${id}.mp3 manquant (lancer tools/make_audio.py)`);
-    }
+    // 4. Les portes c'est / s'est / ces / ses / sait / sais
+    const per = {};
+    S2DATA.gates.forEach(x => {
+      per[x.a] = (per[x.a] || 0) + 1;
+      if (!FORMS.includes(x.a)) bad('porte ' + x.id, 'réponse hors des six formes : ' + x.a);
+      if ((x.s.match(/▢/g) || []).length !== 1) bad('porte ' + x.id, 'il faut un seul ▢');
+      if (x.s.replace('▢', x.s.startsWith('▢') ? cap(x.a) : x.a) !== x.say) bad('porte ' + x.id, `phrase lue ≠ phrase écrite : ${x.say}`);
+      if (!x.e) bad('porte ' + x.id, 'pas d\'explication');
+    });
+    FORMS.forEach(f => { if ((per[f] || 0) < 6) bad('portes', `${f} : ${per[f] || 0} portes, il en faut 6`); });
+    if (S2DATA.gates.length < 40) bad('portes', 'moins de 40 portes');
 
-    const out = document.getElementById('out');
-    out.innerHTML = `<h2 class="${problems.length ? 'ko' : 'ok'}">${problems.length} problème${problems.length > 1 ? 's' : ''}</h2>
-      ${problems.length ? `<pre>${[...new Set(problems)].slice(0, 80).join('\n')}</pre>` : ''}
-      <p>${GAMES.length} jeux · ${W.length} mots de dictée · ${audio.length} fichiers audio · ${RUNS} parties par jeu.</p>
-      <table><tr><th>Id</th><th>Jeu</th><th>Questions</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`;
-    document.title = (problems.length ? '❌ ' : '✅ ') + document.title;
+    // 5. Les verbes
+    if (Object.keys(VERBS).length !== 12) bad('verbes', 'il faut 12 verbes');
+    Object.entries(VERBS).forEach(([v, x]) => {
+      if (x.f.length !== 6) bad('verbe ' + v, 'il faut 6 formes');
+      x.near.forEach((n, p) => { if (n.length !== 3 || new Set(n).size !== 3 || n.includes(x.f[p])) bad(`verbe ${v} ${p}`, 'formes proches : ' + n); });
+    });
+    VSENT.forEach((s, i) => { if (!VERBS[s.v] || !(s.p >= 0 && s.p <= 5) || (s.s.match(/▢/g) || []).length !== 1) bad('phrase de verbe ' + i, s.s); });
+
+    // 6. Les dictées de phrases redonnent exactement la phrase du texte
+    S2DATA.phrases.forEach(x => {
+      if (rebuild(x) !== x.say) bad('dictée ' + x.id, `ne redonne pas la phrase : ${rebuild(x)}`);
+      x.targets.forEach(t => { if (t.o.includes(t.a) || new Set(t.o).size !== t.o.length) bad('dictée ' + x.id, 'options ' + t.a); });
+    });
+    ['d6a', 'd6b', 'd7', 'd3'].forEach(g => { if (S2DATA.phrases.filter(p => p.game === g).length < 6) bad('dictée ' + g, 'moins de 6 phrases'); });
+    Object.entries(EXOS).forEach(([k, l]) => { if (l.length < 12) bad('exercice ' + k, 'moins de 12 questions'); });
+
+    // 7. Une sauvegarde de la saison 1 passe en saison 2 sans rien perdre, et sans queue
+    const s1 = { name: 'Elena', carrots: 137, owned: ['noeud', 'cape'], eq: { neck: 'noeud', back: 'cape' }, best: { chasse: 3, dictee8: 2 }, plays: { chasse: 4 }, last: { chasse: '6/6' }, words: { pied: { seen: 3, wrong: 1 } }, facts: { '7×8': { n: 2, wrong: 1, slow: 0, t: 9 } }, history: [{ d: '2026-12-10T09:00:00Z', g: 'chasse', s: 6, n: 6, st: 3, sec: 120 }], day: 2, sound: true, seenIntro: true, chronoBest: 11 };
+    const m = migrate(JSON.parse(JSON.stringify(s1)));
+    if (!['carrots', 'owned', 'eq', 'best', 'plays', 'last', 'words', 'facts', 'history', 'chronoBest'].every(k => JSON.stringify(m[k]) === JSON.stringify(s1[k]))) bad('sauvegarde', 'la saison 1 ne passe pas intacte');
+    if (m.tails.length !== 0 || m.lanex !== false || m.surprise !== null) bad('sauvegarde', 'une sauvegarde de saison 1 ne doit avoir ni queue ni surprise');
+
+    // 8. Une queue par course gagnée, jamais deux ; la neuvième est annoncée
+    const T = migrate({}), win = (S, id, falls) => { const st = runInit(id); st.over = 'won'; st.falls = falls; return recordRun(S, st); };
+    const r1 = win(T, 'renard1', 0), r2 = win(T, 'renard1', 0);
+    if (!r1.newTail || r2.newTail || T.tails.length !== 1) bad('queues', 'une course gagnée deux fois doit donner une seule queue');
+    let last; TAIL_RUNS.slice(1).forEach(id => { last = win(T, id, 0); });
+    if (T.tails.length !== 9 || !last.ninth) bad('queues', 'la neuvième queue n\'est pas annoncée');
+    if (win(T, 'erreurs', 0).newTail) bad('queues', 'la piste des erreurs ne donne pas de queue');
+
+    // 9. La piste noire : fermée après une rouge à 2 chutes, ouverte après une rouge à 1 chute ; la grande surprise
+    const U = migrate({});
+    win(U, 'slalom_bleu', 4);
+    if (!isOpen(U, 'slalom_rouge')) bad('ouverture', 'la rouge doit s\'ouvrir après la bleue');
+    win(U, 'slalom_rouge', 2);
+    if (isOpen(U, 'slalom_noir')) bad('ouverture', 'la noire ne doit pas s\'ouvrir après une rouge à 2 chutes');
+    win(U, 'slalom_rouge', 1);
+    if (!isOpen(U, 'slalom_noir')) bad('ouverture', 'la noire doit s\'ouvrir après une rouge à 1 chute');
+    if (isOpen(U, 'geant_noir') || isOpen(U, 'renard2')) bad('ouverture', 'une course s\'ouvre sans raison');
+    win(U, 'slalom_noir', 4); if (U.surprise) bad('surprise', 'ouverte avec 4 chutes');
+    win(U, 'geant_noir', 3); if (U.surprise) bad('surprise', 'ouverte avec une seule noire propre');
+    win(U, 'slalom_noir', 3); if (!U.surprise) bad('surprise', 'pas ouverte avec les deux noires propres');
+
+    // 10. Le moteur retrouve les chances de victoire de la spec (§ 2), à 5 points près
+    [['renard1', 5, .9, .84], ['renard2', 5, .9, .71], ['renard3', 5, .9, .48], ['slalom_noir', 9, .9, .97], ['slalom_noir', 9, .8, .76], ['slalom_noir', 9, .7, .34]].forEach(([id, t, acc, want]) => {
+      const p = simulate(id, t, acc, 4000, 11);
+      sims.push([id, `${t} s, ${Math.round(acc * 100)} % justes`, Math.round(want * 100) + ' %', Math.round(p * 100) + ' %']);
+      if (Math.abs(p - want) > .05) bad('simulation', `${id} à ${t} s et ${acc * 100} % : ${Math.round(p * 100)} % au lieu de ${want * 100} %`);
+    });
+
+    // 11. Catalogue et missions
+    const gids = GAMES.map(g => g.id);
+    if (new Set(gids).size !== gids.length) bad('GAMES', 'id en double');
+    GAMES.forEach(g => { if (!WORLDS.find(w => w.id === g.world)) bad(g.id, 'monde inconnu ' + g.world); if (g.run && !RUNS[g.id]) bad(g.id, 'pas de ligne dans RUNS'); });
+    Object.entries(MISSIONS).forEach(([d, l]) => l.forEach(id => { if (!gids.includes(id)) bad('MISSIONS ' + d, 'jeu inconnu ' + id); }));
+    S2_DAYS.forEach(d => d.games.forEach(id => { if (!gids.includes(id)) bad('mission ' + d.id, 'jeu inconnu ' + id); }));
+
+    // 12. Fichiers audio
+    const audio = [...new Set([...ids, ...AUDIO_DATA.extra.map(x => x.id), ...SONS.map(s => s.audio), ...S2DATA.gates.map(g => g.id), ...S2DATA.phrases.map(p => p.id)])];
+    const missing = [];
+    await Promise.all(audio.map(async id => { const r = await fetch(`audio/${id}.mp3`, { method: 'HEAD' }).catch(() => ({ ok: false })); if (!r.ok) missing.push(id); }));
+    missing.sort().forEach(id => bad('audio', `audio/${id}.mp3 manquant (lancer tools/make_audio.py)`));
+
+    const out = document.getElementById('out'), P = [...new Set(problems)];
+    out.innerHTML = `<h2 class="${P.length ? 'ko' : 'ok'}">${P.length} problème${P.length > 1 ? 's' : ''}</h2>
+      ${P.length ? `<pre>${P.slice(0, 100).join('\n')}</pre>` : ''}
+      <p>${GAMES.length} jeux · ${ALL_WORDS.length} mots · ${S2DATA.gates.length} portes · ${S2DATA.phrases.length} phrases dictées · ${audio.length} fichiers audio.</p>
+      <h3>Chances de gagner (simulation, spec § 2)</h3>
+      <table><tr><th>Course</th><th>Elle répond en…</th><th>Spec</th><th>Moteur</th></tr>${sims.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>
+      <h3>Jeux</h3>
+      <table><tr><th>Id</th><th>Jeu</th><th>Testé</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`;
+    document.title = (P.length ? '❌ ' : '✅ ') + document.title;
   })();
   </script>
 </body>

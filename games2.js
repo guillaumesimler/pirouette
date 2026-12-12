@@ -1,0 +1,289 @@
+/* ============================================================
+   Saison 2 — la Station des Neiges
+   Générateurs de questions et moteur des courses. Aucun affichage ici :
+   tout ce fichier est testé par tests.html.
+   ============================================================ */
+
+/* ---------- État sauvegardé (clé pirouette.v1, jamais renommée) ---------- */
+const DEFAULT = {
+  name: 'Elena', carrots: 5, owned: [], eq: {}, best: {}, plays: {}, last: {}, words: {}, facts: {}, history: [], day: 1, sound: true, seenIntro: false,
+  // saison 2 : champs ajoutés avec une valeur par défaut, rien n'est renommé
+  lanex: false, runs: {}, tails: [], clean: {}, surprise: null, runLog: [], miss: {}, email: '', s2day: 'lun'
+};
+function migrate(saved) {
+  const S = Object.assign(JSON.parse(JSON.stringify(DEFAULT)), saved || {});
+  for (const k of ['runs', 'clean', 'miss', 'words', 'facts', 'best', 'plays', 'last', 'eq']) if (!S[k] || typeof S[k] !== 'object') S[k] = {};
+  for (const k of ['tails', 'runLog', 'history', 'owned']) if (!Array.isArray(S[k])) S[k] = [];
+  return S;
+}
+
+/* ---------- Les mots (saison 1 + Textes 5 et 6) ---------- */
+const ALL_WORDS = AUDIO_DATA.dictee.concat(S2DATA.words);
+const wordById = id => ALL_WORDS.find(w => w.id === id);
+function gapParts(w) { const m = w.gap.match(/^(.*?)\[(.*?)\](.*)$/); return { pre: m[1], mid: m[2], post: m[3] }; }
+const wrongsOf = w => { const g = gapParts(w); return w.alt.map(a => g.pre + a + g.post); };
+/* Ce qui est affiché devant le mot à taper (article, pronom) et ce qu'elle tape */
+function typeParts(w) {
+  const m = w.w.match(/^(un |une |le |la |les |des |il |l')(.+)$/);
+  return m ? { pre: m[1], rest: m[2] } : { pre: '', rest: w.w };
+}
+const HINT = { verbe: 'verbe à l\'infinitif', adj: 'au masculin', nom: '', mot: '' };
+
+/* Les mots ratés reviennent plus souvent (même règle que la saison 1) */
+function weightedWords(pool) {
+  const st = (typeof S !== 'undefined' && S.words) || {};
+  return pool.map(w => { const x = st[w.id] || { seen: 0, wrong: 0 }; return { w, k: x.wrong * 3 - x.seen + Math.random() * 2.5 }; })
+    .sort((a, b) => b.k - a.k).map(o => o.w);
+}
+
+const wordExplain = w => `On écrit : <span class="word-big">${w.w}</span>${w.tip ? `<div class="tip">💡 ${w.tip}</div>` : ''}`;
+const norm = s => s.trim().replace(/[’`´]/g, "'").replace(/\s+/g, ' ').replace(/oe/g, 'œ').replace(/Oe/g, 'Œ').toLowerCase();
+
+/* ---------- Slalom des Mots ---------- */
+const FORMS = ["c'est", "s'est", 'ces', 'ses', 'sait', 'sais'];
+const PAIR = { "c'est": ["c'est", "s'est"], "s'est": ["c'est", "s'est"], ces: ['ces', 'ses'], ses: ['ces', 'ses'], sait: ['sait', 'sais'], sais: ['sait', 'sais'] };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+function wordQ(w, level) {
+  const base = { key: 'w:' + w.id, wordId: w.id, audio: w.id, say: w.say, explain: wordExplain(w), right: w.w };
+  if (level === 'bleu') return Object.assign(mc(w.prompt || 'Écoute, puis choisis le mot <b>bien écrit</b>.', w.w, wrongsOf(w)), base, { kind: 'choice', words: true });
+  if (level === 'rouge') {
+    const g = gapParts(w);
+    const labels = {}; [g.mid, ...w.alt].forEach(x => { labels[x] = x === '' ? '∅ rien' : x; });
+    return Object.assign(mc('Écoute, puis choisis les lettres qui manquent.', g.mid, w.alt, { labels }), base, {
+      kind: 'choice', tiles: true,
+      visual: `<div class="gapword">${g.pre}<span class="gap">?</span>${g.post}</div>`
+    });
+  }
+  const t = typeParts(w);
+  return Object.assign(base, { kind: 'type', prompt: 'Écoute, puis écris le mot.', pre: t.pre, answer: t.rest, hint: HINT[w.cat] || '' });
+}
+
+function gateQ(x, level) {
+  const start = x.s.startsWith('▢');
+  const show = f => start ? cap(f) : f;
+  const sentence = `<div class="sentence">${x.s.replace('▢', '<span class="blank">▢</span>')}</div>`;
+  const base = { key: 'g:' + x.id, gate: x.id, audio: x.id, say: x.say, explain: x.e, right: show(x.a) };
+  if (level === 'type') return Object.assign(base, { kind: 'type', prompt: `${sentence}Écris le mot qui manque.`, pre: '', answer: x.a, accept: [x.a, show(x.a)] });
+  const order = level === 'bleu' ? PAIR[x.a] : FORMS;
+  const labels = {}; order.forEach(f => { labels[f] = show(f); });
+  return Object.assign(mc(`${sentence}Quel mot manque ?`, x.a, [], { order, labels }), base, { kind: 'choice' });
+}
+
+/* ---------- Géant des Verbes ---------- */
+const S1_VERBS = ['faire', 'aller', 'dire', 'venir', 'prendre', 'voir', 'vouloir', 'pouvoir'];
+const ALL_VERBS = Object.keys(VERBS);
+const PRON = [['je'], ['tu'], ['il', 'elle', 'on'], ['nous'], ['vous'], ['ils', 'elles']];
+const pronFor = (v, p) => p === 0 && /^[aeiouéèêh]/i.test(VERBS[v].f[0]) ? "j'" : pick(PRON[p]);
+
+function verbQ(v, p, level, sent) {
+  const ans = VERBS[v].f[p], near = VERBS[v].near[p];
+  const base = { key: `v:${v}:${p}`, verb: v, person: p, explain: conjTable(v, p), right: ans };
+  let prompt;
+  if (sent) prompt = `<div class="sentence">${sent.s.replace('▢', '<span class="blank">▢</span>')}</div>Verbe <b class="verb">${v}</b> au présent :`;
+  else { const pr = pronFor(v, p); prompt = `Conjugue <b class="verb">${v}</b> au présent :<div class="big">${pr}${pr.endsWith("'") ? '' : ' '}▢</div>`; }
+  if (level === 'type') return Object.assign(base, { kind: 'type', prompt, pre: '', answer: ans });
+  return Object.assign(mc(prompt, ans, near), base, { kind: 'choice' });
+}
+
+/* ---------- Course du Renard ---------- */
+function factQ() {
+  const st = (typeof S !== 'undefined' && S.facts) || {};
+  const all = [];
+  for (let a = 2; a <= 10; a++) for (let b = a; b <= 10; b++) {
+    const f = st[a + '×' + b] || { n: 0, wrong: 0, slow: 0 };
+    all.push({ a, b, w: 1 + f.wrong * 3 + f.slow });
+  }
+  let r = Math.random() * all.reduce((s, x) => s + x.w, 0), f = all[0];
+  for (const x of all) { r -= x.w; if (r <= 0) { f = x; break; } }
+  const [a, b] = Math.random() < 0.5 ? [f.a, f.b] : [f.b, f.a];
+  return { kind: 'keypad', key: `f:${Math.min(a, b)}×${Math.max(a, b)}`, a, b, c: a * b, answer: String(a * b), right: `${a} × ${b} = ${a * b}`, explain: `${a} × ${b} = <b>${a * b}</b>` };
+}
+
+/* ---------- Le paquet de questions d'une course ---------- */
+/* Une course pioche dans un paquet ; une question ratée revient 3 questions plus tard. */
+function makeDeck(id) {
+  const R = RUNS[id];
+  let build;
+  if (R.course === 'renard') build = () => Array.from({ length: 20 }, factQ);
+  else if (R.course === 'slalom') build = () => {
+    const pool = R.level === 'bleu' ? ALL_WORDS.filter(w => w.s === 1) : R.level === 'rouge' ? ALL_WORDS.filter(w => w.s <= 2) : ALL_WORDS;
+    const ws = weightedWords(pool).slice(0, 14), gs = sample(S2DATA.gates, 7), out = [];
+    const lvl = R.level === 'noir' ? 'type' : R.level;
+    shuffle(ws).forEach((w, i) => { out.push(wordQ(w, R.level)); if (i % 2 === 1 && gs.length) out.push(gateQ(gs.pop(), lvl)); });
+    return out;
+  };
+  else if (R.course === 'geant') build = () => {
+    const verbs = R.level === 'bleu' ? S1_VERBS : ALL_VERBS, lvl = R.level === 'noir' ? 'type' : R.level, out = [];
+    for (let i = 0; i < 20; i++) {
+      if (R.level !== 'bleu' && i % 2 === 0) { const s = pick(VSENT); out.push(verbQ(s.v, s.p, lvl, s)); }
+      else out.push(verbQ(pick(verbs), rnd(0, 5), lvl));
+    }
+    return out;
+  };
+  else build = () => errorsDeck();
+  const deck = { queue: build(), build };
+  deck.next = () => { if (!deck.queue.length) deck.queue = deck.build(); return deck.queue.shift(); };
+  deck.again = q => deck.queue.splice(Math.min(3, deck.queue.length), 0, Object.assign({}, q, { again: true, options: q.options && !q.order ? shuffle(q.options) : q.options }));
+  return deck;
+}
+
+/* La piste des erreurs : seulement ses mots, portes et formes ratés, au format de la piste bleue */
+function missedKeys() { return Object.entries((typeof S !== 'undefined' && S.miss) || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k]) => k); }
+function questionFromKey(k, level = 'bleu') {
+  const [t, a, b] = k.split(':');
+  if (t === 'w') { const w = wordById(a); return w && wordQ(w, level); }
+  if (t === 'g') { const x = S2DATA.gates.find(g => g.id === a); return x && gateQ(x, level); }
+  if (t === 'v') return VERBS[a] && verbQ(a, +b, level);
+  return null;
+}
+function errorsDeck() {
+  const qs = shuffle(missedKeys().map(k => questionFromKey(k)).filter(Boolean));
+  if (qs.length >= 8) return qs;
+  // pas encore assez d'erreurs : on complète avec la piste bleue
+  return qs.concat(shuffle(ALL_WORDS.filter(w => w.s === 1)).slice(0, 8 - qs.length).map(w => wordQ(w, 'bleu')));
+}
+
+/* ---------- Le moteur d'une course ---------- */
+function runInit(id) { const R = RUNS[id]; return { id, R, lead: R.start, maxLead: R.start, falls: 0, right: 0, answered: 0, times: [], missed: [], over: null, n: 0 }; }
+/* Elle répond : juste = elle avance des secondes entières restantes ; faux ou temps écoulé = chute, -5 */
+function runAnswer(st, ok, t) {
+  st.n++;
+  if (t != null) { st.answered++; st.times.push(t); }
+  if (ok) { st.right++; st.lead += Math.max(0, Math.floor(st.R.limit - t)); }
+  else { st.falls++; st.lead -= 5; }
+  st.maxLead = Math.max(st.maxLead, st.lead);
+  if (st.lead >= st.R.finish) st.over = 'won'; else if (st.lead <= 0) st.over = 'lost';
+}
+/* Après chaque question, le poursuivant avance de son allure */
+function runChase(st) { if (st.over) return; st.lead -= st.R.pace; if (st.lead <= 0) st.over = 'lost'; }
+const runStars = st => st.over === 'won' ? (st.falls <= 2 ? 3 : 2) : st.maxLead >= st.R.finish / 2 ? 1 : 0;
+const median = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
+/* Simulation : temps de réponse log-normal autour du temps typique (dispersion 0,34) */
+function seeded(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function simulate(id, T, acc, N = 4000, seed = 7) {
+  const r = seeded(seed), gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+  let won = 0;
+  for (let n = 0; n < N; n++) {
+    const st = runInit(id);
+    for (let q = 0; q < 400 && !st.over; q++) {
+      const t = T * Math.exp(0.34 * gauss());
+      const ok = r() < acc && t < st.R.limit;
+      runAnswer(st, ok, t < st.R.limit ? t : null);
+      runChase(st);
+    }
+    if (st.over === 'won') won++;
+  }
+  return won / N;
+}
+
+/* ---------- Ouvertures, queues, grande surprise ---------- */
+const TAIL_RUNS = ['renard1', 'renard2', 'renard3', 'slalom_bleu', 'slalom_rouge', 'slalom_noir', 'geant_bleu', 'geant_rouge', 'geant_noir'];
+const NEEDS = { renard2: 'renard1', renard3: 'renard2', slalom_rouge: 'slalom_bleu', slalom_noir: 'slalom_rouge', geant_rouge: 'geant_bleu', geant_noir: 'geant_rouge' };
+function isOpen(S, id) {
+  const prev = NEEDS[id]; if (!prev) return true;
+  const r = S.runs[prev]; if (!r || !r.wins) return false;
+  return id.endsWith('_noir') ? r.minFalls <= 1 : true;
+}
+function lockText(S, id) {
+  const prev = NEEDS[id], r = S.runs[prev];
+  if (id.endsWith('_noir')) return `Piste noire : réussis la piste rouge avec 1 chute au plus pour l'ouvrir !${r && r.wins ? ` Ta meilleure piste rouge : ${r.minFalls} chute${r.minFalls > 1 ? 's' : ''}.` : ''}`;
+  if (id.startsWith('renard')) return `Bats d'abord le renard ${prev.slice(-1)} !`;
+  return 'Gagne d\'abord la piste bleue !';
+}
+
+/* Enregistre une course : renvoie ce qui vient de se passer (queue, surprise) */
+function recordRun(S, st, now = new Date()) {
+  const r = S.runs[st.id] || { plays: 0, wins: 0, minFalls: null };
+  r.plays++;
+  const out = { stars: runStars(st), newTail: false, ninth: false, surprise: false };
+  if (st.over === 'won') {
+    r.wins++; r.minFalls = r.minFalls == null ? st.falls : Math.min(r.minFalls, st.falls);
+    if (TAIL_RUNS.includes(st.id) && !S.tails.includes(st.id)) { S.tails.push(st.id); out.newTail = true; out.ninth = S.tails.length === 9; }
+    if (st.id.endsWith('_noir') && st.falls <= 3) S.clean[st.id] = true;
+    if (!S.surprise && S.clean.slalom_noir && S.clean.geant_noir) { S.surprise = now.toISOString(); out.surprise = true; }
+  }
+  S.runs[st.id] = r;
+  const med = median(st.times);
+  S.runLog.push({ d: now.toISOString(), id: st.id, won: st.over === 'won', falls: st.falls, med: med && Math.round(med * 10) / 10, acc: st.n ? Math.round(100 * st.right / st.n) : 0, n: st.n, miss: st.missed.slice(0, 30) });
+  if (S.runLog.length > 300) S.runLog = S.runLog.slice(-300);
+  return out;
+}
+
+/* Calibrage : temps médian et justesse par course et par piste, et chance de gagner la noire */
+function calibration(S) {
+  const out = [];
+  for (const course of ['slalom', 'geant', 'renard']) {
+    const levels = course === 'renard' ? ['renard1', 'renard2', 'renard3'] : ['bleu', 'rouge', 'noir'].map(l => `${course}_${l}`);
+    const rows = levels.map(id => {
+      const logs = S.runLog.filter(x => x.id === id);
+      const med = median(logs.filter(x => x.med != null).map(x => x.med)), acc = logs.length ? Math.round(logs.reduce((s, x) => s + x.acc, 0) / logs.length) : null;
+      return { id, runs: logs.length, wins: logs.filter(x => x.won).length, med, acc };
+    });
+    const last = levels[2], src = rows[2].runs ? rows[2] : rows[1];
+    const p = src.med && src.acc != null ? simulate(last, src.med * (src === rows[2] ? 1 : 1.3), src.acc / 100, 1500) : null;
+    out.push({ course, rows, last, p, from: src === rows[2] ? 'noire' : 'rouge (temps × 1,3 pour taper)' });
+  }
+  return out;
+}
+
+/* ---------- Dictées de phrases ---------- */
+function phraseQ(x) {
+  return {
+    type: 'phrase', key: 'p:' + x.id, audio: x.id, say: x.say, weight: x.targets.length,
+    text: x.text, targets: x.targets.map(t => ({ a: t.a, e: t.e, options: shuffle([t.a, ...t.o]) })),
+    prompt: 'Écoute la phrase, puis choisis la bonne orthographe de chaque mot en couleur.'
+  };
+}
+const makePhrases = game => () => shuffle(S2DATA.phrases.filter(p => p.game === game)).map(phraseQ);
+const rebuild = x => x.text.replace(/\{(\d+)\}/g, (_, i) => x.targets[+i].a);
+
+/* ---------- Exercices comme en saison 1 ---------- */
+const EXO_ORDER = { gj: ['g', 'ge', 'j'], onom: ['on', 'om'] };
+const makeExo = key => () => sample(EXOS[key], 12).map(x => mc(x.q, x.a, x.o, { explain: x.e, order: EXO_ORDER[key] }));
+
+/* ---------- Catalogue de la saison 2 ---------- */
+WORLDS.push(
+  { id: 'station', season: 2, name: 'La Station des Neiges', emoji: '⛷️', color: '#3a8dde', story: 'Monsieur Chamois t\'attend en haut des pistes. Attention à l\'avalanche !' },
+  { id: 'foret2', season: 2, name: 'La Forêt d\'hiver', emoji: '🦊', color: '#2f9e6b', story: 'Goupil le renard poursuit Pirouette entre les sapins. Calcule vite !' },
+  { id: 'echo2', season: 2, name: 'La Grotte de l\'Écho gelée', emoji: '🧊', color: '#7a5cf0', story: 'L\'écho murmure des phrases de Sans famille. Écoute bien !' },
+  { id: 'jardin2', season: 2, name: 'Le Jardin sous la neige', emoji: '❄️', color: '#d9558f', story: 'Qui se cache derrière les pronoms ? Et Rémi qui raconte au « je »…' },
+  { id: 'grimoire2', season: 2, name: 'Le Grimoire d\'hiver', emoji: '📜', color: '#e07a1f', story: 'Les expressions de Rémi et les devinettes de Monsieur Chamois.' }
+);
+WORLDS.forEach(w => { w.season = w.season || 1; });
+
+const RUN_GAMES = [
+  { id: 'slalom_bleu', world: 'station', emoji: '🔵', title: 'Slalom des Mots · piste bleue', desc: 'Écoute et choisis le mot bien écrit. Et les portes c\'est / s\'est…' },
+  { id: 'slalom_rouge', world: 'station', emoji: '🔴', title: 'Slalom des Mots · piste rouge', desc: 'Trouve les lettres qui manquent.' },
+  { id: 'slalom_noir', world: 'station', emoji: '⚫', title: 'Slalom des Mots · piste noire', desc: 'Écris le mot en entier !' },
+  { id: 'geant_bleu', world: 'station', emoji: '🔵', title: 'Géant des Verbes · piste bleue', desc: 'Les 8 verbes de la saison 1 au présent.' },
+  { id: 'geant_rouge', world: 'station', emoji: '🔴', title: 'Géant des Verbes · piste rouge', desc: '12 verbes, des formes qui se ressemblent.' },
+  { id: 'geant_noir', world: 'station', emoji: '⚫', title: 'Géant des Verbes · piste noire', desc: 'Écris la forme du verbe.' },
+  { id: 'erreurs', world: 'station', emoji: '🎯', title: 'La piste des erreurs', desc: 'Seulement les mots, portes et verbes que tu as ratés.' },
+  { id: 'renard1', world: 'foret2', emoji: '🦊', title: 'Course du Renard 1', desc: 'Goupil trotte. 50 pas d\'avance et il abandonne !' },
+  { id: 'renard2', world: 'foret2', emoji: '🦊', title: 'Course du Renard 2', desc: 'Goupil court plus vite.' },
+  { id: 'renard3', world: 'foret2', emoji: '🦊', title: 'Course du Renard 3', desc: 'Goupil galope ! Vise moins de 5 secondes.' }
+].map(g => Object.assign(g, { season: 2, run: true }));
+
+GAMES.forEach(g => { g.season = 1; });
+GAMES.push(...RUN_GAMES,
+  { id: 'd6a', world: 'echo2', emoji: '🐕', title: 'Dictée Texte 6 ★', desc: 'Par monts et par vaux : 2 mots par phrase.', make: makePhrases('d6a'), season: 2 },
+  { id: 'd6b', world: 'echo2', emoji: '🐒', title: 'Dictée Texte 6 ★★', desc: '3 mots par phrase, et Rémi qui dit « je ».', make: makePhrases('d6b'), season: 2 },
+  { id: 'd7', world: 'echo2', emoji: '👢', title: 'Dictée Texte 7 ★★', desc: 'Le géant aux bottes de sept lieues.', make: makePhrases('d7'), season: 2 },
+  { id: 'd3', world: 'echo2', emoji: '🌟', title: 'Dictée ★★★', desc: 'Les Textes 6 et 7 en entier : 4 mots par phrase.', make: makePhrases('d3'), season: 2 },
+  { id: 'gj', world: 'echo2', emoji: '🐵', title: 'g, ge ou j ?', desc: 'Un singe, un jour, nous voyageons.', make: makeExo('gj'), season: 2 },
+  { id: 'onom', world: 'echo2', emoji: '🚒', title: 'on ou om ?', desc: 'm devant p et b : un pompier.', make: makeExo('onom'), season: 2 },
+  { id: 'pronoms', world: 'jardin2', emoji: '🕵️', title: 'Qui se cache derrière ?', desc: 'Lui, ce dernier, celui-ci, eux : qui est-ce ?', make: makeExo('pronoms'), season: 2 },
+  { id: 'jenous', world: 'jardin2', emoji: '🗣️', title: 'Je ou nous ?', desc: 'Rémi raconte : il va → nous allons.', make: makeExo('jenous'), season: 2 },
+  { id: 'expr', world: 'grimoire2', emoji: '🎭', title: 'Les expressions de Rémi', desc: 'Faire la sourde oreille, par monts et par vaux…', make: makeExo('expr'), season: 2 },
+  { id: 'devin', world: 'grimoire2', emoji: '❓', title: 'Les devinettes', desc: 'Qui suis-je ?', make: makeExo('devin'), season: 2 }
+);
+
+/* Missions : lundi, mardi, jeudi, vendredi (pas de mission le mercredi) */
+const S2_DAYS = [
+  { id: 'lun', label: 'Lundi', date: '2026-12-14', games: ['renard1', 'slalom_bleu', 'geant_bleu', 'd6a', 'pronoms', 'gj', 'chasse'] },
+  { id: 'mar', label: 'Mardi', date: '2026-12-15', games: ['renard2', 'slalom_rouge', 'geant_rouge', 'd6b', 'jenous', 'onom', 'angles'] },
+  { id: 'jeu', label: 'Jeudi', date: '2026-12-17', games: ['renard3', 'slalom_noir', 'geant_noir', 'd7', 'expr', 'polygones'] },
+  { id: 'ven', label: 'Vendredi', date: '2026-12-18', games: ['erreurs', 'slalom_noir', 'geant_noir', 'd3', 'devin', 'cercle'] }
+];

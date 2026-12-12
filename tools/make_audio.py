@@ -1,4 +1,6 @@
-"""Generate the dictation recordings (audio/<id>.mp3) from the JSON block in data.js.
+"""Generate the recordings (audio/<id>.mp3) from the JSON blocks in data.js and data2.js.
+
+Every item with an "id" and a "say" gets a recording; existing files are kept.
 
 Usage: python tools/make_audio.py [--force]
 Requires: pip install edge-tts
@@ -18,11 +20,14 @@ RATE = "-15%"
 
 
 def load_items() -> list[dict]:
-    """Extract the AUDIO_DATA JSON block from data.js."""
-    src = (ROOT / "data.js").read_text(encoding="utf-8")
-    block = re.search(r"/\*JSON-START\*/(.*?)/\*JSON-END\*/", src, re.S).group(1)
-    data = json.loads(block)
-    return data["dictee"] + data["extra"]
+    """Extract every {id, say} item from the JSON blocks of data.js and data2.js."""
+    items = []
+    for name in ("data.js", "data2.js"):
+        src = (ROOT / name).read_text(encoding="utf-8")
+        block = re.search(r"/\*JSON-START\*/(.*?)/\*JSON-END\*/", src, re.S).group(1)
+        for group in json.loads(block).values():
+            items += [x for x in group if "id" in x and "say" in x]
+    return items
 
 
 async def main(force: bool) -> None:

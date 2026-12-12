@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Pirouette — relecture de la saison 2</title>
+  <style>
+    body { font: 15px/1.45 system-ui, sans-serif; max-width: 1100px; margin: 24px auto; padding: 0 16px; color: #2a2340; }
+    h1 { margin-bottom: 4px; } h2 { margin-top: 36px; border-bottom: 2px solid #7a5cf0; padding-bottom: 4px; }
+    nav a { margin-right: 14px; }
+    table { border-collapse: collapse; width: 100%; } td, th { border-bottom: 1px solid #e4e0f0; padding: 5px 8px; text-align: left; vertical-align: top; }
+    th { background: #f3f0fb; position: sticky; top: 0; }
+    .ok { color: #1f8a51; font-weight: 600; } .no { color: #c62828; }
+    .flag { background: #fff3cd; } .flag td:first-child::before { content: '⚠ '; }
+    .gap { background: #ffe58a; border-radius: 4px; padding: 0 3px; }
+    .t { background: #e8e2fb; color: #5b3fd0; border-radius: 4px; padding: 0 4px; font-weight: 600; }
+    button.play { border: 0; background: #7a5cf0; color: #fff; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+    .note { background: #f6f6f6; border-left: 4px solid #7a5cf0; padding: 8px 12px; }
+    .small { color: #6b6488; font-size: 13px; }
+    mark { background: #ffe58a; }
+  </style>
+</head>
+<body>
+  <h1>Saison 2 — relecture</h1>
+  <p class="small">Tout le contenu tel que les jeux le montrent : bonnes réponses, fausses orthographes fabriquées, lettres à toucher, formes proches. Les lignes ⚠ sont celles que la fabrication a signalées comme douteuses. Pour corriger : <code>data2.js</code> (saison 2) ou <code>data.js</code> (mots de la saison 1), puis <code>tests.html</code>.</p>
+  <nav><a href="#mots">Mots</a><a href="#portes">Portes</a><a href="#verbes">Verbes</a><a href="#vsent">Phrases de verbes</a><a href="#dictees">Dictées</a><a href="#exos">Exercices</a><a href="#pistes">Pistes</a></nav>
+  <div id="out">Chargement…</div>
+  <script src="data.js"></script>
+  <script src="data2.js"></script>
+  <script src="games.js"></script>
+  <script src="games2.js"></script>
+  <script>
+  // Signalés pendant la fabrication du contenu : à regarder dimanche
+  const FLAGS = {
+    pompier: 'ponnpier / pommpier : peu plausibles pour une enfant de CM1 ?',
+    jouer: 'djouer : peu plausible ?',
+    dit: 'ditt / did : peu plausibles ?',
+    tient: 'tiente / tiends : tiends existe (je tiens) mais pas avec il',
+    mettre: 'metre : une seule vraie hésitation sur trois ?',
+    donner: 'donnè : peu plausible ?',
+    beau: 'beaut : peu plausible ?',
+    chat: 'piste noire : « un chat » lu seul peut s\'entendre « un chas »',
+    long: 'piste noire : « long » lu seul peut s\'entendre « l\'on »',
+    bete: 'piste noire : « la bête » lu seul peut s\'entendre « l\'abbé »'
+  };
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const play = id => `<button class="play" onclick="new Audio('audio/${id}.mp3').play()">▶</button>`;
+  const html = [];
+
+  // Mots
+  html.push(`<h2 id="mots">Mots (${ALL_WORDS.length})</h2>
+    <p class="small">Piste bleue : le mot et ses trois fausses orthographes. Piste rouge : les lettres à toucher. Piste noire : ce qu'elle tape (l'article est déjà écrit) et l'aide affichée.</p>
+    <table><tr><th>Texte</th><th>★</th><th>Mot</th><th>Bleue : fausses orthographes</th><th>Rouge : lettres</th><th>Noire : à taper</th><th>Astuce</th><th></th></tr>`);
+  [...ALL_WORDS].sort((a, b) => a.t - b.t || a.s - b.s).forEach(w => {
+    const g = gapParts(w), tp = typeParts(w);
+    html.push(`<tr class="${FLAGS[w.id] ? 'flag' : ''}" title="${FLAGS[w.id] ? esc(FLAGS[w.id]) : ''}">
+      <td>T${w.t}</td><td>${'★'.repeat(w.s)}</td>
+      <td><b>${esc(g.pre)}<span class="gap">${esc(g.mid)}</span>${esc(g.post)}</b> <span class="small">${w.cat}</span></td>
+      <td>${wrongsOf(w).map(esc).join(' · ')}${FLAGS[w.id] ? `<div class="small">⚠ ${esc(FLAGS[w.id])}</div>` : ''}</td>
+      <td><span class="ok">${esc(g.mid) || '∅'}</span> · ${w.alt.map(a => a === '' ? '∅ rien' : esc(a)).join(' · ')}</td>
+      <td><span class="small">${esc(tp.pre)}</span><b>${esc(tp.rest)}</b>${HINT[w.cat] ? ` <span class="small">(${HINT[w.cat]})</span>` : ''}</td>
+      <td class="small">${esc(w.tip || '')}</td><td>${play(w.id)}</td></tr>`);
+  });
+  html.push('</table>');
+
+  // Portes
+  html.push(`<h2 id="portes">Portes c'est / s'est / ces / ses / sait / sais (${S2DATA.gates.length})</h2>
+    <p class="small">Piste bleue : le choix entre les deux formes de la paire. Rouge : les six formes. Noire : elle tape le mot.</p>
+    <table><tr><th>Id</th><th>Phrase</th><th>Réponse</th><th>Explication</th><th></th></tr>`);
+  [...S2DATA.gates].sort((a, b) => FORMS.indexOf(a.a) - FORMS.indexOf(b.a)).forEach(x => {
+    html.push(`<tr><td>${x.id}</td><td>${esc(x.s).replace('▢', `<mark>${x.s.startsWith('▢') ? cap(x.a) : x.a}</mark>`)}</td><td class="ok">${x.a}</td><td class="small">${x.e}</td><td>${play(x.id)}</td></tr>`);
+  });
+  html.push('</table>');
+
+  // Verbes
+  const P = ['je', 'tu', 'il', 'nous', 'vous', 'ils'];
+  html.push(`<h2 id="verbes">Verbes (${Object.keys(VERBS).length})</h2>
+    <p class="small">Chaque case : la bonne forme, puis les trois formes proches proposées à côté. Piste bleue : les 8 verbes de la saison 1 (${S1_VERBS.join(', ')}).</p>
+    <table><tr><th>Verbe</th>${P.map(p => `<th>${p}</th>`).join('')}</tr>`);
+  Object.entries(VERBS).forEach(([v, x]) => {
+    html.push(`<tr><td><b>${v}</b>${S1_VERBS.includes(v) ? '' : ' <span class="small">nouveau</span>'}</td>${x.f.map((f, i) => `<td><span class="ok">${f}</span><div class="small no">${x.near[i].join(' · ')}</div></td>`).join('')}</tr>`);
+  });
+  html.push('</table>');
+
+  html.push(`<h2 id="vsent">Phrases de verbes (${VSENT.length})</h2><table><tr><th>Phrase</th><th>Verbe</th><th>Réponse</th><th>Source</th></tr>`);
+  VSENT.forEach(s => html.push(`<tr><td>${esc(s.s).replace('▢', `<mark>${VERBS[s.v].f[s.p]}</mark>`)}</td><td>${s.v}</td><td class="ok">${VERBS[s.v].f[s.p]}</td><td class="small">${s.src || ''}</td></tr>`));
+  html.push('</table>');
+
+  // Dictées de phrases
+  const GN = { d6a: 'Texte 6 ★', d6b: 'Texte 6 ★★', d7: 'Texte 7 ★★', d3: '★★★' };
+  html.push(`<h2 id="dictees">Dictées de phrases (${S2DATA.phrases.length})</h2>
+    <p class="small">Les mots en couleur sont ceux qu'elle choisit ; les autres choix sont en rouge sous la phrase.</p>
+    <table><tr><th>Jeu</th><th>Phrase</th><th>Choix et explications</th><th></th></tr>`);
+  S2DATA.phrases.forEach(x => {
+    const txt = esc(x.text).replace(/\{(\d+)\}/g, (_, i) => `<span class="t">${esc(x.targets[+i].a)}</span>`);
+    html.push(`<tr><td>${GN[x.game]}<div class="small">${x.id}</div></td><td>${txt}</td><td>${x.targets.map(t => `<div><b class="ok">${esc(t.a)}</b> <span class="no">${t.o.map(esc).join(' · ')}</span><div class="small">${t.e}</div></div>`).join('')}</td><td>${play(x.id)}</td></tr>`);
+  });
+  html.push('</table>');
+
+  // Exercices
+  const EN = { pronoms: 'Qui se cache derrière ?', jenous: 'Je ou nous ?', gj: 'g, ge ou j ?', onom: 'on ou om ?', expr: 'Les expressions de Rémi', devin: 'Les devinettes' };
+  html.push(`<h2 id="exos">Exercices</h2>`);
+  Object.entries(EXOS).forEach(([k, l]) => {
+    html.push(`<h3>${EN[k] || k} (${l.length})</h3><table><tr><th>Question</th><th>Réponse</th><th>Autres choix</th><th>Explication</th></tr>`);
+    l.forEach(x => html.push(`<tr><td>${x.q}</td><td class="ok">${x.a}</td><td class="no">${x.o.join(' · ')}</td><td class="small">${x.e}</td></tr>`));
+    html.push('</table>');
+  });
+
+  // Pistes
+  html.push(`<h2 id="pistes">Pistes (table RUNS de data2.js)</h2>
+    <div class="note small">Bonne réponse : + les secondes entières qui restent. Erreur ou temps écoulé : −5. Après chaque question, le poursuivant avance de « rythme ». Gagné à « arrivée » d'avance, perdu à 0.</div>
+    <table><tr><th>Piste</th><th>Temps</th><th>Départ</th><th>Arrivée</th><th>Rythme</th><th>🥕 / bonne réponse</th><th>Bonus victoire</th></tr>`);
+  Object.entries(RUNS).forEach(([id, r]) => { const g = GAMES.find(x => x.id === id); html.push(`<tr><td>${g ? g.title : id}</td><td>${r.limit} s</td><td>${r.start}</td><td>${r.finish}</td><td>${r.pace}</td><td>${r.carrot}</td><td>${r.bonus}</td></tr>`); });
+  html.push('</table>');
+
+  document.getElementById('out').innerHTML = html.join('');
+  </script>
+</body>
+</html>

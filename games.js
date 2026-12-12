@@ -273,7 +273,7 @@ function makeCercle() {
 
 function conjTable(v, idx) {
   const P = ['je', 'tu', 'il/elle/on', 'nous', 'vous', 'ils/elles'];
-  return `<table class="conj"><tr><th colspan="2">${v.toUpperCase()}</th></tr>${CONJ[v].f.map((f, i) => `<tr class="${i === idx ? 'hi' : ''}"><td>${P[i]}</td><td>${f}</td></tr>`).join('')}</table>`;
+  return `<table class="conj"><tr><th colspan="2">${v.toUpperCase()}</th></tr>${(VERBS[v] || CONJ[v]).f.map((f, i) => `<tr class="${i === idx ? 'hi' : ''}"><td>${P[i]}</td><td>${f}</td></tr>`).join('')}</table>`;
 }
 
 function makeConj() {
@@ -322,7 +322,7 @@ function pickWords(pool, n) {
 }
 
 function dicteeQ(w) {
-  return mc(w.prompt || 'Écoute bien, puis choisis le mot <b>bien écrit</b>.', w.w, w.opts, {
+  return mc(w.prompt || 'Écoute bien, puis choisis le mot <b>bien écrit</b>.', w.w, wrongsOf(w), {
     audio: w.id, say: w.say, wordId: w.id, dictee: true,
     explain: `On écrit : <span class="word-big">${w.w}</span>${w.tip ? `<div class="tip">💡 ${w.tip}</div>` : ''}`
   });

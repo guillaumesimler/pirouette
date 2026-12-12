@@ -4,6 +4,8 @@ Ce document sert à reprendre le site d'une session à l'autre sans tout redéco
 
 Première version : décembre 2026, pour deux jours de révision à la maison (CM1), d'après les leçons 6 à 10 et 15 et les dictées des Textes 8 et 9.
 
+**Saison 2 (la Station des Neiges)** : semaine du 14 décembre 2026, Textes 5, 6 et 7, d'après la spec `specs/2026-12-12_spec_season-2.md` (copie du vault). La saison 1 reste jouable sous « Saison 1 : l'automne » ; la page d'accueil ouvre sur la saison 2. Voir § 8.
+
 ---
 
 ## 1. L'histoire
@@ -56,19 +58,23 @@ Repère : une journée de mission complète rapporte environ 70 à 100 carottes,
 
 ## 4. Comment c'est construit
 
-- `index.html` charge trois scripts, dans cet ordre : `data.js` (le **contenu**), `games.js` (les **générateurs** de questions, le catalogue `WORLDS` / `GAMES` / `MISSIONS`), `app.js` (l'**interface**, Pirouette, la boutique, l'Espace parents). Aucun build.
+- `index.html` charge six scripts, dans cet ordre : `data.js` (le **contenu** de la saison 1), `data2.js` (le contenu de la saison 2 et la table `RUNS`), `games.js` (les **générateurs** de questions, le catalogue `WORLDS` / `GAMES` / `MISSIONS`), `games2.js` (la logique de la saison 2 sans affichage : sauvegarde, mots, courses, ouvertures, queues, simulation), `app.js` (l'**interface**, Pirouette, la boutique, l'Espace parents), `app2.js` (la Lanex, la révélation, les courses à l'écran, les dictées de phrases, la surprise ; c'est lui qui lance le premier affichage). Aucun build.
+- Chaque lien de `index.html` porte `?v=s2-1`. **Changer ce numéro à chaque publication** qui touche les scripts ou le style : sinon une tablette peut garder un vieux fichier en cache et le mélanger avec les nouveaux.
 - **Une question** est un objet : `{type:'choice', prompt, options, answer, explain, visual?, audio?, say?, order?, labels?}` ou `{type:'grid', numbers, correct, explain}`. Le moteur l'affiche, corrige, montre l'explication. Les figures (angles, polygones, cercle) sont des SVG générés au hasard à chaque partie.
 - **Pirouette** est un SVG dans `rabbitSVG()` ; chaque accessoire est une couche affichée si l'objet est porté. Humeurs CSS : `idle`, `happy` (saut), `sad` (secoue la tête), `dance`.
-- **L'audio** : `audio/<id>.mp3`, généré par `tools/make_audio.py` (voix `fr-FR-DeniseNeural`, vitesse −15 %) à partir du bloc JSON `AUDIO_DATA` de `data.js`. Si un fichier manque, le navigateur lit le mot avec sa propre voix.
+- **L'audio** : `audio/<id>.mp3`, généré par `tools/make_audio.py` (voix `fr-FR-DeniseNeural`, vitesse −15 %) à partir des blocs JSON de `data.js` (`AUDIO_DATA`) et `data2.js` (`S2DATA`) : tout élément qui a un `id` et un `say` a son enregistrement. Si un fichier manque, le navigateur lit le mot avec sa propre voix.
+- **Un mot** s'écrit une fois, avec l'endroit où se loge l'erreur : `gap` est le mot avec **un seul** segment entre crochets (`"un po[m]pier"`), `alt` les trois segments faux (`["n","mm","nn"]`). Les fausses orthographes de la piste bleue et des dictées (`wrongsOf`), les lettres à toucher de la piste rouge et le mot à taper de la piste noire en sont tirés. `cat` (`nom`, `verbe`, `adj`, `mot`) donne l'aide de la piste noire (« verbe à l'infinitif », « au masculin »).
 - **La progression** : tout est dans `localStorage`, clé **`pirouette.v1`**, sur l'appareil de l'enfant. L'Espace parents (`#parents`) montre le journal daté, les tables lentes ou fausses, les mots à revoir, et le bouton « Envoyer le bilan ».
 
 ## 5. Règles à ne pas casser
 
 1. **Ne jamais changer la clé `pirouette.v1`**, ni le nom du dépôt ou de la page : l'enfant perdrait ses carottes, ses étoiles et ses accessoires, et l'icône de l'écran d'accueil ne marcherait plus. Tous les sites sous `guillaumesimler.github.io` partagent le même stockage : un nouveau site prend une **autre** clé.
 2. **Garder les `id` des jeux et des mots** : les scores et les statistiques y sont attachés. On ajoute, on ne renomme pas.
-3. **Dictée : une seule orthographe juste parmi les quatre.** Les trois fausses ne doivent jamais être un vrai mot qui se prononce pareil (pas « point » pour « poing », pas « glissé » pour « glisser »). Pour un mot ambigu, faire dire une petite phrase (`say`) ou changer la consigne (`prompt`, comme pour « est-ce »).
+3. **Dictée : une seule orthographe juste parmi les quatre.** Les trois fausses ne doivent jamais être un vrai mot qui se prononce pareil (pas « point » pour « poing », pas « glissé » pour « glisser »), ni un autre mot de la liste. Elles ne diffèrent du mot qu'entre les crochets de `gap`. Pour un mot ambigu, faire dire une petite phrase (`say`) ou changer la consigne (`prompt`, comme pour « est-ce »).
 4. **Seulement des prénoms et le niveau de classe** dans le dépôt, qui est public. Aucun résultat ne quitte l'appareil sans le geste d'une personne (le bouton de bilan).
-5. **Lancer `tests.html` après chaque modification** (voir § 6) : il doit afficher « 0 problème ».
+5. **Lancer `tests.html` après chaque modification** (voir § 6) : il doit afficher « 0 problème ». Il vérifie aussi les règles de la saison 2 (ouverture de la noire, queues, surprise, passage d'une sauvegarde de saison 1) et que le moteur retrouve les chances de victoire de la spec à 5 points près.
+6. **Les valeurs des pistes (`RUNS`) ne bougent pas pendant la semaine** (spec : piste noire fixe). Le bloc « Calibrage » de l'Espace parents sert à décider avant la semaine suivante, pas à corriger en cours.
+7. **La Grande Surprise n'est décrite nulle part** dans le code ni le dépôt : l'écran dit seulement « Parles-en à papa ! ».
 
 ## 6. Faire une mise à jour — recettes
 
@@ -83,7 +89,7 @@ puis http://localhost:8765 (le site) et http://localhost:8765/tests.html (la vé
 Attention au cache : `tests.html` recharge toujours la dernière version de `data.js` et `games.js`, mais le site lui-même peut garder l'ancienne. Après une modification, recharger le site avec **Ctrl+F5**. En ligne, GitHub Pages peut servir l'ancienne version pendant une dizaine de minutes.
 
 **Ajouter des mots de dictée** (nouveau Texte 10, par exemple)
-1. Dans `data.js`, bloc `AUDIO_DATA.dictee`, ajouter une ligne par mot : `{"id":"<unique, sans accent>","t":10,"s":<1|2|3 étoiles>,"w":"<bonne orthographe>","say":"<ce que dit la voix>","opts":["<faux 1>","<faux 2>","<faux 3>"],"tip":"<astuce facultative>"}`. Le bloc doit rester du **JSON valide** (guillemets doubles, pas de virgule finale).
+1. Dans `data.js` (bloc `AUDIO_DATA.dictee`) ou `data2.js` (bloc `S2DATA.words`), ajouter une ligne par mot : `{"id":"<unique, sans accent>","t":10,"s":<1|2|3 étoiles>,"w":"<bonne orthographe>","cat":"<nom|verbe|adj|mot>","say":"<ce que dit la voix>","gap":"<le mot avec [le segment piège]>","alt":["<faux 1>","<faux 2>","<faux 3>"],"tip":"<astuce facultative>"}`. `alt` contient seulement les segments faux (`""` = rien). Le bloc doit rester du **JSON valide** (guillemets doubles, pas de virgule finale).
 2. Générer les enregistrements manquants (seuls les nouveaux sont créés) :
    ```powershell
    py -m pip install edge-tts
@@ -101,12 +107,48 @@ Attention au cache : `tests.html` recharge toujours la dernière version de `dat
 
 **Nouvelles missions** (une nouvelle semaine) : ajouter `3: [...]`, `4: [...]` dans `MISSIONS` et les onglets dans `renderHome()` (aujourd'hui `[1, 2]`).
 
-**Ajouter un accessoire** : une ligne dans `ITEMS` (`id`, `name`, `slot`, `price`, `emoji`) et sa couche dans `rabbitSVG()` (`${isOn('<id>') ? `<g class="acc">…</g>` : ''}`). Le total d'étoiles maximum et le rang se recalculent seuls ; ajuster les seuils de `rank()` si on ajoute beaucoup de jeux.
+**Saison 2 : portes, verbes, phrases, pistes** (tout dans `data2.js`)
+- Une porte : `{"id":"g49","s":"<phrase avec ▢>","a":"<c'est|s'est|ces|ses|sait|sais>","e":"<explication>","say":"<la phrase complète>"}` ; au moins 6 portes par forme.
+- Un verbe : `VERBS.<infinitif> = { f: [6 formes], near: [6 × 3 formes proches] }` ; une phrase de verbe dans `VSENT` : `{s, v, p (0 = je … 5 = ils), src}`.
+- Une dictée de phrase : `{"id","game":"d6a|d6b|d7|d3","text":"… {0} … {1}","targets":[{a, o:[fausses], e}],"say"}` ; `text` avec les bonnes réponses doit redonner `say` exactement.
+- Une piste : une ligne de `RUNS` (`course`, `level`, `limit` secondes, `start`, `finish`, `pace`, `carrot`, `bonus`) et une ligne dans `RUN_GAMES` (`games2.js`).
+- Les journées : `S2_DAYS` dans `games2.js` (date et liste des jeux).
+- Après tout ajout : `review.html` montre le contenu tel qu'il sera joué, pour une relecture.
+
+**Ajouter un accessoire** : une ligne dans `ITEMS` (`id`, `name`, `slot`, `price`, `emoji`) et sa couche dans `rabbitSVG()` (`${isOn('<id>') ? `<g class="acc">…</g>` : ''}`). Le total d'étoiles maximum et le rang se recalculent seuls ; ajuster les seuils de `rank()` si on ajoute beaucoup de jeux. Les objets d'hiver portent `season:2` ; leur couche est dans `lanexSVG()` (`app2.js`), qui porte aussi toutes les couches de la saison 1.
 
 **Publier** : commit puis push sur `main` ; GitHub Pages met le site à jour en une minute environ. Vérifier en ligne (`curl` sur la page et sur un mp3). Le mode de publication à suivre (branche et pull request, ou directement `main`) est une décision du vault (R4), pas de ce fichier.
 
 ## 7. Pistes pour la suite (idées, rien n'est décidé)
 
-- **La semaine d'Elena** : un sixième monde ou une « Saison 2 » (Pirouette et la forêt d'hiver), en gardant la clé et les carottes acquises ; un « boss » final par monde qui mélange ses jeux ; de nouveaux objets au-dessus de 200 🥕 (traîneau, écharpe) pour garder l'envie.
 - **Une version pour Sarah** : même moteur, autre animal et autre clé de stockage, consignes lues à voix haute, moins de texte, gros boutons.
 - **Le kit réutilisable** (R2 dans le vault) : extraire le moteur, le lapin, l'Espace parents, `make_audio.py` et `tests.html` dans un dépôt modèle, pour qu'une nouvelle série soit seulement un nouveau `data.js`.
+
+## 8. Saison 2 : la Station des Neiges
+
+L'histoire de la saison 2 est tenue dans le vault (`stories/pirouette_s2.md`) ; ceci en est la copie.
+
+**L'histoire.** L'hiver est arrivé sur la Forêt des Nombres. Une nuit d'étoiles, Pirouette se réveille changée : pelage noir, yeux violets, une goutte d'améthyste au cou. Elle découvre qu'elle est **une Lanex**, un lapin magique de la lignée des renards des étoiles. Les Lanex font pousser **des queues étoilées**, une à chaque grand exploit ; les plus sages en ont **neuf**. **Goupil**, le renard, rôde entre les sapins et voudrait les attraper. Là-haut, la **Station des Neiges** : le moniteur, **Monsieur Chamois**, garde un grand coffre doré, **la Grande Surprise**, qu'il n'ouvre que pour l'élève qui descend **les deux pistes noires** sans presque tomber. Pirouette est **elle** dans toute la saison 2. La révélation se joue une fois, à la première ouverture (`#lanex`, image `img/lanex.jpg`).
+
+**Les parcours.** Le **Slalom des Mots** (mots des Textes 5 à 9 et portes *c'est / s'est*, *ces / ses*, *sait / sais*) et le **Géant des Verbes** (12 verbes au présent) ont chacun trois pistes 🔵 🔴 ⚫, avec l'avalanche derrière. Dans la forêt, la **Course du Renard** 1, 2, 3 (tables). La **piste des erreurs** ne reprend que ce qui a été raté.
+
+**Le moteur des courses** (`runInit`, `runAnswer`, `runChase` dans `games2.js`) : bonne réponse = + les secondes entières qui restent ; erreur ou temps écoulé = −5, la règle s'affiche, le chrono s'arrête, on touche pour repartir, et la question revient plus tard dans la course. Après chaque question, le poursuivant avance de son rythme. Gagné à l'avance d'arrivée, perdu à 0.
+
+| Piste | Temps | Départ | Arrivée | Rythme | 🥕 par réponse | Bonus victoire |
+|---|---|---|---|---|---|---|
+| Renard 1 / 2 / 3 | 10 s | 10 | 50 | 2 / 2,5 / 3 | 1 / 2 / 3 | 10 / 20 / 30 |
+| Slalom et Géant bleus | 15 s | 25 | 60 | 6 | 1 | 10 |
+| Slalom et Géant rouges | 15 s | 25 | 60 | 4 | 2 | 20 |
+| Slalom et Géant noirs (on tape) | 20 s | 25 | 60 | 6 | 3 | 30 |
+
+Une question reposée ne rapporte pas de carotte. Étoiles : 3 = gagnée avec 2 chutes au plus ; 2 = gagnée ; 1 = la moitié de l'avance d'arrivée atteinte.
+
+**Ouvertures.** Rouge après la bleue gagnée ; renard 2 après renard 1, etc. **La noire s'ouvre quand la rouge du même parcours est gagnée avec 1 chute au plus**, sans date. **Neuf queues** : une par course gagnée (3 renards, 3 slaloms, 3 géants), une seule fois chacune ; « Pirouette est une Lanex aux neuf queues ! » à la neuvième. **La Grande Surprise** : les deux noires gagnées avec 3 chutes au plus ; elle est datée et l'Espace parents affiche « Grande surprise débloquée le … ».
+
+**Boutique d'hiver** : écharpe 50 · bonnet 80 · moufles 110 · lunettes de ski 150 · luge 200 · skis 280 · traîneau 400 🥕. Les objets de la saison 1 restent et vont sur la Lanex.
+
+**Journées** (`S2_DAYS`, environ 35 à 40 minutes avec un rappel de maths de la saison 1) : lundi `renard1, slalom_bleu, geant_bleu, d6a, pronoms, gj, chasse` · mardi `renard2, slalom_rouge, geant_rouge, d6b, jenous, onom, angles` · mercredi repos · jeudi `renard3, slalom_noir, geant_noir, d7, expr, polygones` · vendredi `erreurs, slalom_noir, geant_noir, d3, devin, cercle`. La journée se choisit toute seule d'après la date.
+
+**Espace parents.** Journal des courses (chutes, temps médian, justesse, ratés), bloc **Calibrage** (par parcours : victoires, temps médian, justesse, et la chance de gagner la noire simulée avec ses chiffres ; sans noire jouée, on part de la rouge avec un temps × 1,3 pour taper), liste des ratés, compteur de queues. Un champ **e-mail** (gardé sur l'appareil) pré-adresse le bilan : le bouton « ✉️ Envoie ton bilan » apparaît sur l'accueil quand la mission du jour est finie ; il ouvre un e-mail prêt, il reste à appuyer sur Envoyer.
+
+**Chances de gagner** (spec § 2, vérifiées par `tests.html` avec un temps de réponse log-normal) : à 5 s et 90 % justes, renard 1 / 2 / 3 ≈ 84 / 71 / 48 % ; piste noire à 9 s, 90 / 80 / 70 % justes ≈ 97 / 76 / 34 %.
