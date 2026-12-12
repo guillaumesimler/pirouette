@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Pirouette — vérification</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; max-width: 860px; margin: 24px auto; padding: 0 16px; }
+    .ok { color: #1f8a51; } .ko { color: #c62828; }
+    table { border-collapse: collapse; } td, th { border-bottom: 1px solid #ddd; padding: 4px 10px; text-align: left; }
+    pre { background: #f6f6f6; padding: 10px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Pirouette — vérification</h1>
+  <p>Génère 200 parties par jeu et contrôle chaque question, puis vérifie le contenu et les fichiers audio. À ouvrir via le serveur local (<code>py -m http.server 8765</code>), pas en double-cliquant le fichier.</p>
+  <div id="out">En cours…</div>
+  <script>
+  // Charge toujours la version actuelle des fichiers (jamais celle du cache du navigateur)
+  const load = src => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = `${src}?t=${Date.now()}`; s.onload = ok; s.onerror = () => ko(new Error(src)); document.head.appendChild(s); });
+  (async () => {
+    try { await load('data.js'); await load('games.js'); }
+    catch (e) { document.getElementById('out').innerHTML = `<h2 class="ko">Fichier illisible : ${e.message}</h2>`; return; }
+    if (typeof AUDIO_DATA === 'undefined' || typeof GAMES === 'undefined') {
+      document.getElementById('out').innerHTML = '<h2 class="ko">Erreur de syntaxe dans data.js ou games.js : ouvrir la console du navigateur (F12) pour la ligne.</h2>';
+      document.title = '❌ ' + document.title; return;
+    }
+    const problems = [], rows = [], RUNS = 200;
+    const bad = (where, what) => problems.push(`${where} : ${what}`);
+
+    // 1. Chaque jeu, 200 parties
+    for (const g of GAMES) {
+      let n = 0;
+      for (let r = 0; r < RUNS; r++) {
+        let qs;
+        try { qs = g.make(); } catch (e) { bad(g.id, 'erreur ' + e.message); break; }
+        n = qs.length;
+        for (const q of qs) {
+          const s = JSON.stringify(q);
+          if (/undefined|NaN/.test(s)) { bad(g.id, 'valeur vide : ' + s.slice(0, 140)); continue; }
+          if (g.chrono) { if (q.c !== q.a * q.b) bad(g.id, `${q.a}×${q.b}≠${q.c}`); continue; }
+          if (q.type === 'grid') { if (q.numbers.length !== 12 || new Set(q.numbers).size !== 12 || !q.correct.length) bad(g.id, 'grille ' + q.numbers); continue; }
+          if (!q.options.includes(q.answer)) bad(g.id, `réponse absente : ${q.answer} / ${q.options}`);
+          if (new Set(q.options).size !== q.options.length) bad(g.id, 'options en double : ' + q.options);
+          if (q.options.length < 2) bad(g.id, 'moins de 2 options');
+        }
+      }
+      if (g.chrono) { const k = new Set(g.make().map(q => Math.min(q.a, q.b) + 'x' + Math.max(q.a, q.b))); if (k.size !== 15) bad(g.id, 'multiplications en double'); }
+      rows.push([g.id, g.title, n]);
+    }
+
+    // 2. Catalogue
+    const ids = GAMES.map(g => g.id);
+    if (new Set(ids).size !== ids.length) bad('GAMES', 'id en double');
+    GAMES.forEach(g => { if (!WORLDS.find(w => w.id === g.world)) bad(g.id, 'monde inconnu ' + g.world); });
+    Object.entries(MISSIONS).forEach(([d, l]) => l.forEach(id => { if (!ids.includes(id)) bad('MISSIONS ' + d, 'jeu inconnu ' + id); }));
+
+    // 3. Dictées
+    const W = AUDIO_DATA.dictee, wids = W.map(w => w.id);
+    if (new Set(wids).size !== wids.length) bad('dictée', 'id en double');
+    W.forEach(w => {
+      if (!/^[a-z0-9]+$/.test(w.id)) bad('dictée ' + w.id, 'id avec accent ou symbole');
+      if (w.opts.length !== 3 || new Set(w.opts).size !== 3) bad('dictée ' + w.id, 'il faut 3 fausses orthographes différentes');
+      if (w.opts.includes(w.w)) bad('dictée ' + w.id, 'la bonne orthographe est aussi parmi les fausses');
+      if (![1, 2, 3].includes(w.s)) bad('dictée ' + w.id, 'étoiles invalides');
+    });
+    SONS.forEach(s => { if (!s.gap.includes('▢')) bad('sons ' + s.audio, 'pas de ▢'); });
+
+    // 4. Fichiers audio
+    const audio = [...new Set([...wids, ...AUDIO_DATA.extra.map(x => x.id), ...SONS.map(s => s.audio)])];
+    for (const id of audio) {
+      const r = await fetch(`audio/${id}.mp3`, { method: 'HEAD' }).catch(() => ({ ok: false }));
+      if (!r.ok) bad('audio', `audio/${id}.mp3 manquant (lancer tools/make_audio.py)`);
+    }
+
+    const out = document.getElementById('out');
+    out.innerHTML = `<h2 class="${problems.length ? 'ko' : 'ok'}">${problems.length} problème${problems.length > 1 ? 's' : ''}</h2>
+      ${problems.length ? `<pre>${[...new Set(problems)].slice(0, 80).join('\n')}</pre>` : ''}
+      <p>${GAMES.length} jeux · ${W.length} mots de dictée · ${audio.length} fichiers audio · ${RUNS} parties par jeu.</p>
+      <table><tr><th>Id</th><th>Jeu</th><th>Questions</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`;
+    document.title = (problems.length ? '❌ ' : '✅ ') + document.title;
+  })();
+  </script>
+</body>
+</html>

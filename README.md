@@ -13,4 +13,5 @@ Révisions de CM1 en jeux (leçons de Toussaint), site statique sans build.
 - Contenu : `data.js`. Moteur des questions : `games.js`. Interface : `app.js`.
 - Progression stockée dans le navigateur (`localStorage`). « Espace parents » : journal daté des parties, tables et mots à revoir, bouton « Envoyer le bilan » (partage WhatsApp/SMS/e-mail).
 - Audio : `python tools/make_audio.py` (voix fr-FR-DeniseNeural via `edge-tts`) régénère `audio/*.mp3` à partir de `data.js`.
-- Test local : `py -m http.server 8765` puis http://localhost:8765
+- Test local : `py -m http.server 8765` puis http://localhost:8765 ; vérification automatique : http://localhost:8765/tests.html (doit afficher « 0 problème »).
+- **Histoire, règles et recettes de mise à jour : [STORY.md](STORY.md)** — à lire avant toute modification.
