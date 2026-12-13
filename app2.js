@@ -208,7 +208,7 @@ function runBody(q) {
 function showRunQ() {
   stopRun();
   const st = RUN.st, R = st.R, g = RUN.g, w = world(g.world);
-  const q = RUN.q = RUN.deck.next(); RUN.locked = false; RUN.after = false; RUN.input = '';
+  const q = RUN.q = RUN.deck.next(); noteSeen(q); RUN.locked = false; RUN.after = false; RUN.input = '';
   $app.innerHTML = `<div class="game run ${R.course}" style="--c:${w.color}">
     <div class="topbar">
       <button class="btn-icon" onclick="quitRun()" aria-label="Quitter">✕</button>
@@ -269,7 +269,7 @@ function runResult(ok, t) {
   if (!RUN || RUN.locked) return;
   RUN.locked = true; cancelAnimationFrame(RUN.raf);
   const st = RUN.st, q = RUN.q, R = st.R, before = st.lead;
-  runAnswer(st, ok, t);
+  runAnswer(st, ok, t); noteResult(q, ok);
   if (q.wordId) { const x = S.words[q.wordId] || { seen: 0, wrong: 0 }; x.seen++; if (!ok) x.wrong++; S.words[q.wordId] = x; }
   if (q.kind === 'keypad') { const f = S.facts[q.key.slice(2)] || { n: 0, wrong: 0, slow: 0, t: 0 }; f.n++; f.t += t || R.limit; if (!ok) f.wrong++; else if (t >= 5) f.slow++; S.facts[q.key.slice(2)] = f; }
   const fb = document.getElementById('fb'), qc = document.getElementById('qc'); qc.classList.add('done');

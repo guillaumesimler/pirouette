@@ -141,6 +141,8 @@ L'histoire de la saison 2 est tenue dans le vault (`stories/pirouette_s2.md`) ; 
 | Slalom et Géant rouges | 15 s | 25 | 60 | 4 | 2 | 20 |
 | Slalom et Géant noirs (on tape) | 20 s | 25 | 60 | 6 | 3 | 30 |
 
+**Tirage sans répétition** (`peek`, `noteSeen`, `noteResult` dans `games2.js`) : chaque réserve (faits du renard, mots par piste, portes, formes de verbes, phrases de verbes) est un tour mélangé gardé dans la sauvegarde (`bags`) ; une question ne revient qu'une fois toutes les autres de sa réserve montrées, et un nouveau tour commence par celles vues il y a le plus longtemps (`recent`). Un mot vu en bleue sort aussi des réserves rouge et noire. **Seule exception, une question ratée** : elle revient dans la même course, trois questions plus loin, puis dans les premières de la course suivante (`due` = 2, −1 par bonne réponse ; au plus 6 ratées par course, 4 portes). `tests.html` le vérifie sur 8 courses de suite.
+
 Une question reposée ne rapporte pas de carotte. Étoiles : 3 = gagnée avec 2 chutes au plus ; 2 = gagnée ; 1 = la moitié de l'avance d'arrivée atteinte.
 
 **Ouvertures.** Rouge après la bleue gagnée ; renard 2 après renard 1, etc. **La noire s'ouvre quand la rouge du même parcours est gagnée avec 1 chute au plus**, sans date. **Neuf queues** : une par course gagnée (3 renards, 3 slaloms, 3 géants), une seule fois chacune ; « Pirouette est une Lanex aux neuf queues ! » à la neuvième. **La Grande Surprise** : les deux noires gagnées avec 3 chutes au plus ; elle est datée et l'Espace parents affiche « Grande surprise débloquée le … ».

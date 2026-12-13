@@ -72,6 +72,35 @@
       rows.push([g.id, g.title, '100 paquets × 30']);
     }
 
+    // 2b. Pas de répétition : 8 courses de 15 questions de suite, 10 % de réponses fausses.
+    //     Rien deux fois dans une course (hors question ratée reposée), rien de la course d'avant
+    //     sauf ce qui a été raté, et les ratées reviennent dans la course suivante (au moins 99 %).
+    const repeats = [];
+    for (const g of GAMES.filter(g => g.run && g.id !== 'erreurs')) {
+      let within = 0, fromPrev = 0, back = 0, missN = 0;
+      for (let trial = 0; trial < 30; trial++) {
+        MEM.bags = {}; MEM.due = {}; MEM.recent = [];
+        let prev = new Set(), prevMiss = []; const ever = new Set();
+        for (let r = 0; r < 8; r++) {
+          const deck = makeDeck(g.id), cur = new Set(), miss = [];
+          for (let i = 0; i < 15; i++) {
+            const q = deck.next(), ok = q.again || Math.random() > 0.1;
+            if (!q.again) { if (cur.has(q.key)) within++; else if (prev.has(q.key) && !ever.has(q.key)) fromPrev++; }
+            cur.add(q.key); noteSeen(q); noteResult(q, ok);
+            if (!ok) { ever.add(q.key); miss.push(q.key); deck.again(q); }
+          }
+          prevMiss.forEach(k => { missN++; if (cur.has(k)) back++; });
+          prev = cur; prevMiss = miss;
+        }
+      }
+      if (within) bad(g.id, `${within} question(s) deux fois dans la même course`);
+      if (fromPrev) bad(g.id, `${fromPrev} question(s) réussie(s) reprise(s) dès la course suivante`);
+      // une ratée peut attendre une course de plus si plus de 6 (portes : 4) attendent déjà : moins de 1 %
+      if (missN - back > missN * 0.01) bad(g.id, `${missN - back} question(s) ratée(s) sur ${missN} absente(s) de la course suivante`);
+      repeats.push([g.title, within, fromPrev, missN ? Math.round(100 * back / missN) + ' %' : '–']);
+    }
+    MEM.bags = {}; MEM.due = {}; MEM.recent = [];
+
     // 3. Les mots : un seul changement (dans les crochets), jamais un autre mot de la liste
     const ids = ALL_WORDS.map(w => w.id), spell = new Set(ALL_WORDS.map(w => w.w));
     if (ALL_WORDS.length !== 97) bad('mots', `${ALL_WORDS.length} mots au lieu de 97`);
@@ -173,6 +202,8 @@
       <p>${GAMES.length} jeux · ${ALL_WORDS.length} mots · ${S2DATA.gates.length} portes · ${S2DATA.phrases.length} phrases dictées · ${audio.length} fichiers audio.</p>
       <h3>Chances de gagner (simulation, spec § 2)</h3>
       <table><tr><th>Course</th><th>Elle répond en…</th><th>Spec</th><th>Moteur</th></tr>${sims.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>
+      <h3>Répétitions (8 courses de 15 questions, 10 % de fautes, × 30)</h3>
+      <table><tr><th>Course</th><th>Deux fois dans une course</th><th>Réussie reprise à la course suivante</th><th>Ratée qui revient à la course suivante</th></tr>${repeats.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>
       <h3>Jeux</h3>
       <table><tr><th>Id</th><th>Jeu</th><th>Testé</th></tr>${rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`;
     document.title = (P.length ? '❌ ' : '✅ ') + document.title;

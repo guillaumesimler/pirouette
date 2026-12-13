@@ -8,12 +8,13 @@
 const DEFAULT = {
   name: 'Elena', carrots: 5, owned: [], eq: {}, best: {}, plays: {}, last: {}, words: {}, facts: {}, history: [], day: 1, sound: true, seenIntro: false,
   // saison 2 : champs ajoutés avec une valeur par défaut, rien n'est renommé
-  lanex: false, runs: {}, tails: [], clean: {}, surprise: null, runLog: [], miss: {}, email: '', s2day: 'lun'
+  lanex: false, runs: {}, tails: [], clean: {}, surprise: null, runLog: [], miss: {}, email: '', s2day: 'lun',
+  bags: {}, due: {}, recent: []   // tirage sans répétition des courses (voir « Tirage » plus bas)
 };
 function migrate(saved) {
   const S = Object.assign(JSON.parse(JSON.stringify(DEFAULT)), saved || {});
-  for (const k of ['runs', 'clean', 'miss', 'words', 'facts', 'best', 'plays', 'last', 'eq']) if (!S[k] || typeof S[k] !== 'object') S[k] = {};
-  for (const k of ['tails', 'runLog', 'history', 'owned']) if (!Array.isArray(S[k])) S[k] = [];
+  for (const k of ['runs', 'clean', 'miss', 'bags', 'due', 'words', 'facts', 'best', 'plays', 'last', 'eq']) if (!S[k] || typeof S[k] !== 'object') S[k] = {};
+  for (const k of ['tails', 'runLog', 'history', 'owned', 'recent']) if (!Array.isArray(S[k])) S[k] = [];
   return S;
 }
 
@@ -87,6 +88,11 @@ function verbQ(v, p, level, sent) {
 }
 
 /* ---------- Course du Renard ---------- */
+const FACT_KEYS = []; for (let a = 2; a <= 10; a++) for (let b = a; b <= 10; b++) FACT_KEYS.push(`f:${a}×${b}`);
+function factFromKey(k) {
+  const [x, y] = k.slice(2).split('×').map(Number), [a, b] = Math.random() < 0.5 ? [x, y] : [y, x];
+  return { kind: 'keypad', key: k, a, b, c: a * b, answer: String(a * b), right: `${a} × ${b} = ${a * b}`, explain: `${a} × ${b} = <b>${a * b}</b>` };
+}
 function factQ() {
   const st = (typeof S !== 'undefined' && S.facts) || {};
   const all = [];
@@ -102,24 +108,82 @@ function factQ() {
 
 /* ---------- Le paquet de questions d'une course ---------- */
 /* Une course pioche dans un paquet ; une question ratée revient 3 questions plus tard. */
+/* ---------- Tirage sans répétition (pistes et renard) ----------
+   Chaque réserve (« sac », gardée dans la sauvegarde) contient ce qui n'a pas encore été montré
+   dans le tour en cours : une question ne revient qu'une fois toutes les autres de sa réserve montrées.
+   Exception, une question ratée : elle revient dans la même course (deck.again), puis en tête
+   de la course suivante, jusqu'à deux bonnes réponses (due = 2, -1 par bonne réponse). */
+const MEM = { bags: {}, due: {}, recent: [] };
+const store = () => { const o = typeof S !== 'undefined' ? S : MEM; o.bags = o.bags || {}; o.due = o.due || {}; o.recent = o.recent || []; return o; };
+const recentSet = () => new Set(store().recent);
+/* Les n premières de la réserve, sans celles de exclude ; la réserve se remplit d'un nouveau tour mélangé si besoin */
+function peek(name, all, n, exclude) {
+  const st = store(), pool = new Set(all), out = [];
+  let bag = (st.bags[name] || []).filter(k => pool.has(k));
+  const take = () => { for (const k of bag) { if (out.length >= n) break; if (!exclude.has(k) && !out.includes(k)) out.push(k); } };
+  take();
+  if (out.length < n) {
+    // nouveau tour : ce qui vient d'être montré passe en fin de tour
+    const inBag = new Set(bag), rec = recentSet(), fresh = shuffle(all.filter(k => !inBag.has(k) && !rec.has(k)));
+    bag = bag.concat(fresh, store().recent.filter(k => pool.has(k) && !inBag.has(k))); take();   // les plus anciennes d'abord
+  }
+  st.bags[name] = bag;
+  return out;
+}
+/* Montrée : elle sort de toutes les réserves (un mot vu en bleue ne revient pas tout de suite en rouge) */
+function noteSeen(q) {
+  const st = store(), ks = [q.key, q.bagKey].filter(Boolean);
+  for (const n in st.bags) st.bags[n] = st.bags[n].filter(k => !ks.includes(k));
+  st.recent = st.recent.filter(k => !ks.includes(k)).concat(ks).slice(-150);
+}
+function noteResult(q, ok) {
+  const d = store().due;
+  if (!ok) d[q.key] = 2;
+  else if (d[q.key]) { d[q.key]--; if (!d[q.key]) delete d[q.key]; }
+}
+const dueKeys = (ok, exclude, max) => Object.keys(store().due).filter(k => ok(k) && !exclude.has(k)).slice(0, max);
+/* Les ratées en tête : mélangées avec les deux questions suivantes, avant tout le reste */
+const upFront = (pri, rest) => shuffle(pri.concat(rest.slice(0, 2))).concat(rest.slice(2));
+
 function makeDeck(id) {
-  const R = RUNS[id];
+  const R = RUNS[id], used = new Set();
+  const keep = qs => { qs.forEach(q => used.add(q.key)); return qs; };
   let build;
-  if (R.course === 'renard') build = () => Array.from({ length: 20 }, factQ);
+  if (R.course === 'renard') build = () => {
+    const pri = dueKeys(k => k.startsWith('f:'), used, 6);
+    const rest = peek('renard', FACT_KEYS, 20 - pri.length, new Set([...used, ...pri]));
+    return keep(upFront(pri.map(factFromKey), rest.map(factFromKey)));
+  };
   else if (R.course === 'slalom') build = () => {
     const pool = R.level === 'bleu' ? ALL_WORDS.filter(w => w.s === 1) : R.level === 'rouge' ? ALL_WORDS.filter(w => w.s <= 2) : ALL_WORDS;
-    const ws = weightedWords(pool).slice(0, 14), gs = sample(S2DATA.gates, 7), out = [];
+    const wkeys = pool.map(w => 'w:' + w.id), inPool = new Set(wkeys), gkeys = S2DATA.gates.map(g => 'g:' + g.id);
     const lvl = R.level === 'noir' ? 'type' : R.level;
-    shuffle(ws).forEach((w, i) => { out.push(wordQ(w, R.level)); if (i % 2 === 1 && gs.length) out.push(gateQ(gs.pop(), lvl)); });
-    return out;
+    const wq = k => wordQ(wordById(k.slice(2)), R.level), gq = k => gateQ(S2DATA.gates.find(g => g.id === k.slice(2)), lvl);
+    const wp = dueKeys(k => inPool.has(k), used, 5), gp = dueKeys(k => k.startsWith('g:'), used, 4);
+    const ws = upFront(wp.map(wq), peek('w:' + R.level, wkeys, 14 - wp.length, new Set([...used, ...wp])).map(wq));
+    // portes : une toutes les deux questions de mots, mais les portes ratées passent après chaque mot jusqu'à épuisement
+    const gs = shuffle(gp).map(gq).map(q => Object.assign(q, { pri: true })).concat(peek('gates', gkeys, 7 - gp.length, new Set([...used, ...gp])).map(gq)), out = [];
+    ws.forEach((q, i) => { out.push(q); if (gs.length && (gs[0].pri || i % 2 === 1)) out.push(gs.shift()); });
+    out.push(...gs);
+    return keep(out);
   };
   else if (R.course === 'geant') build = () => {
-    const verbs = R.level === 'bleu' ? S1_VERBS : ALL_VERBS, lvl = R.level === 'noir' ? 'type' : R.level, out = [];
-    for (let i = 0; i < 20; i++) {
-      if (R.level !== 'bleu' && i % 2 === 0) { const s = pick(VSENT); out.push(verbQ(s.v, s.p, lvl, s)); }
-      else out.push(verbQ(pick(verbs), rnd(0, 5), lvl));
+    const verbs = R.level === 'bleu' ? S1_VERBS : ALL_VERBS, lvl = R.level === 'noir' ? 'type' : R.level;
+    const vkeys = []; verbs.forEach(v => { for (let p = 0; p < 6; p++) vkeys.push(`v:${v}:${p}`); });
+    const inPool = new Set(vkeys), vq = k => { const [, v, p] = k.split(':'); return verbQ(v, +p, lvl); };
+    const pri = dueKeys(k => inPool.has(k), used, 6), taken = new Set([...used, ...pri]);
+    let sents = [];
+    if (R.level !== 'bleu') {
+      const skey = i => `v:${VSENT[i].v}:${VSENT[i].p}`;
+      const rec = recentSet(), ex = new Set(VSENT.map((x, i) => taken.has(skey(i)) || rec.has(skey(i)) ? 's:' + i : null).filter(Boolean));
+      // deux phrases du même verbe à la même personne ne vont pas dans la même course
+      const picked = []; for (const k of peek('vsent', VSENT.map((x, i) => 's:' + i), 20, ex)) { const vk = skey(+k.slice(2)); if (!taken.has(vk) && picked.length < 10) { picked.push(k); taken.add(vk); } }
+      sents = picked.map(k => { const i = +k.slice(2); return Object.assign(verbQ(VSENT[i].v, VSENT[i].p, lvl, VSENT[i]), { bagKey: k }); });
     }
-    return out;
+    const plain = peek('v:' + (R.level === 'bleu' ? 'bleu' : 'all'), vkeys, 20 - sents.length - pri.length, taken).map(vq);
+    const mixed = []; const pq = shuffle(plain);
+    for (let i = 0; i < 20 && (sents.length || pq.length); i++) mixed.push(i % 2 === 0 && sents.length ? sents.shift() : pq.length ? pq.shift() : sents.shift());
+    return keep(upFront(pri.map(vq), mixed));
   };
   else build = () => errorsDeck();
   const deck = { queue: build(), build };
