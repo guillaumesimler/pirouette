@@ -23,9 +23,18 @@ const ITEMS = [
   { id: 'skilunettes', name: 'Lunettes de ski', slot: 'eyes', price: 150, emoji: '🥽', season: 2 },
   { id: 'luge', name: 'Luge', slot: 'ride', price: 200, emoji: '🛷', season: 2 },
   { id: 'skis', name: 'Skis magiques', slot: 'feet', price: 280, emoji: '🎿', season: 2 },
-  { id: 'traineau', name: 'Traîneau', slot: 'ride', price: 400, emoji: '🛷', season: 2 }
+  { id: 'traineau', name: 'Traîneau', slot: 'ride', price: 400, emoji: '🛷', season: 2 },
+  // la Tenue des Étoiles (spec du 15/12) : son propre season, les deux autres boutiques ne la prennent pas
+  { id: 'batons', name: 'Bâtons de comète', slot: 'hand', price: 120, emoji: '☄️', season: 'etoiles' },
+  { id: 'casque', name: 'Casque de givre étoilé', slot: 'head', price: 180, emoji: '❄️', season: 'etoiles' },
+  { id: 'masque', name: 'Masque d\'aurore boréale', slot: 'eyes', price: 260, emoji: '🌌', season: 'etoiles' },
+  { id: 'combi', name: 'Combinaison de la Nuit', slot: 'body', price: 450, emoji: '🌙', season: 'etoiles' },
+  { id: 'bottes', name: 'Bottes de sept lieues', slot: 'boots', price: 650, emoji: '👢', season: 'etoiles' },
+  { id: 'skisetoiles', name: 'Skis de la Voie lactée', slot: 'feet', price: 1000, emoji: '🎿', season: 'etoiles' }
 ];
 const isOn = id => Object.values(S.eq).includes(id);
+/* Toute la tenue portée : aurore derrière Pirouette, étoiles dans son sillage, titre « Lanex des Étoiles ». Seulement l'apparence. */
+const fullSet = () => ITEMS.filter(it => it.season === 'etoiles').every(it => isOn(it.id));
 
 /* ---------- Pirouette (SVG) ---------- */
 function rabbitSVG() {
@@ -368,9 +377,12 @@ function confetti(n) {
 function renderShop() {
   const item = it => {
     const own = S.owned.includes(it.id), on = isOn(it.id), can = S.carrots >= it.price;
+    // la Tenue des Étoiles : une petite barre « 90 / 260 🥕 » tant qu'elle ne peut pas l'acheter
+    const bar = !own && !can && it.season === 'etoiles';
     return `<button class="item ${own ? 'own' : ''} ${on ? 'on' : ''} ${!own && !can ? 'locked' : ''}" onclick="shopClick('${it.id}')">
       <span class="i-emoji">${it.emoji}</span><span class="i-name">${it.name}</span>
-      <span class="i-price">${own ? (on ? '✅ Porté' : 'Mettre') : `${it.price} 🥕`}</span></button>`;
+      ${bar ? `<span class="i-bar"><span style="width:${Math.round(100 * S.carrots / it.price)}%"></span></span>` : ''}
+      <span class="i-price">${own ? (on ? '✅ Porté' : 'Mettre') : bar ? `${S.carrots} / ${it.price} 🥕` : `${it.price} 🥕`}</span></button>`;
   };
   const clean = id => S.clean[id] ? '✅' : '⬜';
   $app.innerHTML = `${header("go('#')")}
@@ -390,6 +402,9 @@ function renderShop() {
     <div>${S.surprise ? `<b>Le coffre de Monsieur Chamois est ouvert !</b><br><button class="btn-main small" onclick="go('#surprise')">Revoir la grande surprise</button>`
       : `<b>Le coffre de Monsieur Chamois</b><br>Il s'ouvre quand tu descends <b>les deux pistes noires</b> avec <b>3 chutes au plus</b>.<br>${clean('slalom_noir')} Slalom noir · ${clean('geant_noir')} Géant noir`}</div>
   </section>
+  <h2 class="section-title">La Tenue des Étoiles ✨${fullSet() ? ' · <span class="etoiles-title">Lanex des Étoiles</span>' : ''}</h2>
+  <p class="shop-sub">Une malle est tombée du ciel : six pièces magiques. Les skis sont taillés dans la Voie lactée.</p>
+  <section class="items">${ITEMS.filter(it => it.season === 'etoiles').map(item).join('')}</section>
   <h2 class="section-title">La boutique d'hiver ❄️</h2>
   <section class="items">${ITEMS.filter(it => it.season === 2).map(item).join('')}</section>
   <h2 class="section-title">La boutique d'automne 🍂</h2>

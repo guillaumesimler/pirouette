@@ -30,7 +30,10 @@ function lanexSVG(o = {}) {
     <radialGradient id="lxEye" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#1a1024"/><stop offset=".45" stop-color="#1a1024"/><stop offset=".5" stop-color="#b47cff"/><stop offset="1" stop-color="#6a2fc0"/></radialGradient>
     <linearGradient id="lxGog" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb347" stop-opacity=".85"/><stop offset="1" stop-color="#ff5c8a" stop-opacity=".75"/></linearGradient>
     <linearGradient id="lxGold" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#b8860b"/><stop offset=".55" stop-color="#ffd34d"/><stop offset="1" stop-color="#fff6c8"/></linearGradient>
+    <linearGradient id="lxAur" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3ee8a0"/><stop offset=".5" stop-color="#5fd0e8"/><stop offset="1" stop-color="#a66bf0"/></linearGradient>
+    <linearGradient id="lxSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3ee8a0" stop-opacity="0"/><stop offset=".45" stop-color="#3ee8a0" stop-opacity=".55"/><stop offset="1" stop-color="#a66bf0" stop-opacity="0"/></linearGradient>
   </defs>
+  ${!o.bare && fullSet() ? `<g class="aurora"><path d="M-40 150 C10 60 60 120 100 40 C140 -20 190 90 240 30 L240 130 C190 180 140 80 100 140 C60 200 10 120 -40 220 Z" fill="url(#lxSky)"/><path d="M-30 120 C20 50 70 110 100 30 C135 -25 180 70 235 20" stroke="url(#lxAur)" stroke-width="7" fill="none" stroke-linecap="round" opacity=".7"/></g>` : ''}
   ${on('traineau') ? `<path d="M10 206 Q4 150 30 150 L40 214 Z" fill="#a61e1e" stroke="#ffd34d" stroke-width="3"/>` : ''}
   ${gold ? goldTailSVG() : ''}
   ${TAIL_ANGLES.slice(0, n).map((a, k) => tailSVG(a, k)).join('')}
@@ -43,6 +46,13 @@ function lanexSVG(o = {}) {
   <ellipse cx="100" cy="198" rx="30" ry="32" fill="#3a3148"/>
   <ellipse cx="74" cy="186" rx="11" ry="14" fill="${F}" stroke="${L}" stroke-width="3"/>
   <ellipse cx="126" cy="186" rx="11" ry="14" fill="${F}" stroke="${L}" stroke-width="3"/>
+  ${on('combi') ? `<g class="acc"><ellipse cx="100" cy="190" rx="52" ry="48" fill="#1c2a5e" stroke="#c9d1e8" stroke-width="2.5"/>
+    <path d="M100 150 V236 M60 212 Q100 226 140 212" stroke="#c9d1e8" stroke-width="1.8" fill="none" stroke-dasharray="4 3"/>
+    <g fill="#fff6c8"><circle cx="114" cy="194" r="1.8"/><circle cx="121" cy="190" r="1.5"/><circle cx="128" cy="195" r="1.6"/><circle cx="131" cy="204" r="1.5"/><circle cx="123" cy="207" r="1.8"/></g>
+    <path d="M114 194 L121 190 L128 195 L131 204 L123 207 Z" stroke="#fff6c8" stroke-width=".8" fill="none" opacity=".7"/>
+    <ellipse cx="74" cy="186" rx="11" ry="14" fill="#1c2a5e" stroke="#c9d1e8" stroke-width="2.5"/><ellipse cx="126" cy="186" rx="11" ry="14" fill="#1c2a5e" stroke="#c9d1e8" stroke-width="2.5"/></g>` : ''}
+  ${on('bottes') ? `<g class="acc"><ellipse cx="72" cy="234" rx="24" ry="13" fill="#d8dde8" stroke="#8d97b0" stroke-width="2.5"/><ellipse cx="128" cy="234" rx="24" ry="13" fill="#d8dde8" stroke="#8d97b0" stroke-width="2.5"/>
+    <path d="M50 228 l-14 -8 6 9 -9 1 14 5Z M150 228 l14 -8 -6 9 9 1 -14 5Z" fill="#fff" stroke="#8d97b0" stroke-width="1.5" stroke-linejoin="round"/></g>` : ''}
   ${on('moufles') ? `<g class="acc"><ellipse cx="74" cy="190" rx="14" ry="15" fill="#ff8c2b"/><rect x="61" y="176" width="26" height="7" rx="3" fill="#fff"/><ellipse cx="126" cy="190" rx="14" ry="15" fill="#ff8c2b"/><rect x="113" y="176" width="26" height="7" rx="3" fill="#fff"/></g>` : ''}
   <circle cx="100" cy="112" r="46" fill="${F}" stroke="${L}" stroke-width="3"/>
   <circle cx="72" cy="128" r="8" fill="#7a4fb0" opacity=".35"/><circle cx="128" cy="128" r="8" fill="#7a4fb0" opacity=".35"/>
@@ -53,15 +63,21 @@ function lanexSVG(o = {}) {
   <g class="pendant"><path d="M80 150 Q100 166 120 150" stroke="#c9b37a" stroke-width="1.6" fill="none"/><path d="M100 160 C92 170 93 182 100 184 C107 182 108 170 100 160Z" fill="url(#lxGem)" stroke="#e8d2ff" stroke-width="1"/><circle cx="98" cy="172" r="1.2" fill="#fff"/></g>
   ${on('lunettes') ? `<g class="acc"><circle cx="82" cy="107" r="14" fill="rgba(170,215,255,.2)" stroke="#c9a8ff" stroke-width="3.2"/><circle cx="118" cy="107" r="14" fill="rgba(170,215,255,.2)" stroke="#c9a8ff" stroke-width="3.2"/><path d="M96 106 Q100 102 104 106" stroke="#c9a8ff" stroke-width="3" fill="none"/></g>` : ''}
   ${on('skilunettes') ? `<g class="acc"><rect x="54" y="99" width="92" height="8" fill="#222"/><rect x="66" y="93" width="68" height="28" rx="13" fill="url(#lxGog)" stroke="#fff" stroke-width="3"/><path d="M74 100 L84 100" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".8"/></g>` : ''}
+  ${on('masque') ? `<g class="acc"><rect x="54" y="99" width="92" height="8" fill="#2a1f78"/><rect x="64" y="92" width="72" height="30" rx="14" fill="url(#lxAur)" fill-opacity=".85" stroke="#e8f6ff" stroke-width="3"/><path d="M72 100 L84 100" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".85"/></g>` : ''}
   ${on('noeud') ? `<g class="acc"><path d="M100 155 L82 145 L82 165 Z M100 155 L118 145 L118 165Z" fill="#ff5c8a"/><circle cx="100" cy="155" r="5" fill="#d93d6c"/></g>` : ''}
   ${on('echarpe') ? `<g class="acc"><path d="M62 148 Q100 170 138 148 L140 162 Q100 184 60 162Z" fill="#e5484d"/><path d="M70 153 L72 166 M86 159 L87 172 M114 159 L113 172 M130 153 L128 166" stroke="#fff" stroke-width="4"/><path d="M114 166 L124 204 L110 207 L104 170Z" fill="#e5484d"/><path d="M110 200 L124 197" stroke="#fff" stroke-width="3"/></g>` : ''}
   ${on('baguette') ? `<g class="acc wand"><line x1="130" y1="192" x2="170" y2="138" stroke="#e8d2ff" stroke-width="6" stroke-linecap="round"/><path class="twinkle" d="M172 112 l5 13 14 1 -11 9 4 14 -12 -8 -12 8 4 -14 -11 -9 14 -1z" fill="#ffd34d" stroke="#e0a800" stroke-width="1.5"/></g>` : ''}
   ${on('chapeau') ? `<g class="acc"><path d="M66 72 Q86 40 108 6 Q112 2 114 10 Q122 42 134 72 Z" fill="#5b2a9e"/><ellipse cx="100" cy="73" rx="46" ry="10" fill="#47208a"/><path d="M72 64 Q100 56 129 64 L131 70 Q100 62 70 70Z" fill="#ffd34d"/><text x="94" y="48" font-size="14" fill="#ffd34d">★</text></g>` : ''}
   ${on('couronne') ? `<g class="acc"><path d="M70 74 L68 44 L84 58 L100 34 L116 58 L132 44 L130 74 Z" fill="#ffd34d" stroke="#e0a800" stroke-width="2.5" stroke-linejoin="round"/><circle cx="100" cy="62" r="5" fill="#a66bf0"/></g>` : ''}
   ${on('bonnet') ? `<g class="acc"><path d="M56 90 Q58 46 100 42 Q142 46 144 90 Z" fill="#3a8dde"/><path d="M70 60 L130 60 M64 74 L136 74" stroke="#7fc0ff" stroke-width="4"/><rect x="52" y="82" width="96" height="15" rx="7.5" fill="#fff"/><circle cx="100" cy="38" r="12" fill="#fff"/></g>` : ''}
+  ${on('casque') ? `<g class="acc"><path d="M58 94 Q58 52 100 50 Q142 52 142 94 Z" fill="#bfe6ff" stroke="#7fb8e0" stroke-width="2.5"/><path d="M58 94 H142" stroke="#7fb8e0" stroke-width="4" stroke-linecap="round"/><path d="M78 60 Q100 54 122 60" stroke="#fff" stroke-width="3" fill="none" opacity=".8"/><text x="70" y="84" font-size="11" fill="#fff">✦</text><text x="112" y="76" font-size="9" fill="#fff">★</text><text x="124" y="88" font-size="8" fill="#fff">✦</text></g>` : ''}
+  ${on('batons') ? `<g class="acc"><line x1="70" y1="180" x2="34" y2="252" stroke="#c9d1e8" stroke-width="4" stroke-linecap="round"/><line x1="130" y1="180" x2="166" y2="252" stroke="#c9d1e8" stroke-width="4" stroke-linecap="round"/>
+    <path d="M34 252 l-14 -6 M34 252 l-16 2 M166 252 l14 -6 M166 252 l16 2" stroke="#ffe9a8" stroke-width="3" stroke-linecap="round" opacity=".8"/><circle cx="34" cy="252" r="4.5" fill="#ffd34d"/><circle cx="166" cy="252" r="4.5" fill="#ffd34d"/></g>` : ''}
   ${on('skis') ? `<g class="acc"><path d="M24 246 L112 252 Q122 252 120 242" stroke="#e5484d" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M88 252 L176 246 Q186 244 184 236" stroke="#3a8dde" stroke-width="7" fill="none" stroke-linecap="round"/></g>` : ''}
   ${on('luge') ? `<g class="acc"><rect x="38" y="238" width="124" height="12" rx="6" fill="#c07a3a" stroke="#8a4b12" stroke-width="2"/><path d="M34 258 H160 Q176 258 172 240" stroke="#8a4b12" stroke-width="5" fill="none" stroke-linecap="round"/></g>` : ''}
   ${on('traineau') ? `<g class="acc"><path d="M22 220 H178 Q188 220 184 240 L178 252 H30 Z" fill="#c62828" stroke="#ffd34d" stroke-width="3"/><path d="M12 260 H182 Q200 260 194 238" stroke="#ffd34d" stroke-width="5" fill="none" stroke-linecap="round"/><text x="92" y="243" font-size="14" fill="#ffd34d">★</text></g>` : ''}
+  ${on('skisetoiles') ? `<g class="acc"><path d="M-6 250 L120 256 Q134 256 132 242" stroke="#6a3fc4" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M70 256 L206 250 Q220 248 218 234" stroke="#6a3fc4" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <path class="milky" d="M0 250 L118 255.5 M74 255.5 L204 249.5" stroke="#fff6c8" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-dasharray="1 7"/></g>` : ''}
 </svg>`;
 }
 
@@ -202,7 +218,7 @@ function trackHTML() {
   if (R.fixed) return `<div class="track ${R.course}">
     <div class="lane"></div><div class="flag">🏁</div>
     <div class="chaser" id="chaser" style="left:${hpAvalPos(st)}%"><span class="aval">🌨️</span></div>
-    <div class="runner" id="runner" style="left:${hpRunnerPos(st)}%">${lanexSVG()}</div>
+    <div class="runner ${fullSet() ? 'starry' : ''}" id="runner" style="left:${hpRunnerPos(st)}%">${lanexSVG()}</div>
     <div class="lead" id="gap">${hpGap(st)}</div>
   </div>`;
   const p = Math.max(0, Math.min(100, 100 * st.lead / R.finish));
@@ -210,7 +226,7 @@ function trackHTML() {
   return `<div class="track ${R.course}">
     ${ours ? '<div class="spiral"></div>' : ''}<div class="lane"></div><div class="flag">${ours ? '🌀' : '🏁'}</div>
     <div class="chaser">${R.course === 'renard' ? '🦊' : ours ? bearSVG() : '<span class="aval">🌨️</span>'}</div>
-    <div class="runner" id="runner" style="left:${p}%">${lanexSVG()}</div>
+    <div class="runner ${fullSet() ? 'starry' : ''}" id="runner" style="left:${p}%">${lanexSVG()}</div>
     <div class="lead" id="gap">${leadText(st)}</div>
   </div>`;
 }

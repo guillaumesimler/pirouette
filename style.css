@@ -342,6 +342,18 @@ table.conj tr.hi td:first-child { border-radius: 8px 0 0 8px; } table.conj tr.hi
 .track.ours .lead { max-width: 92%; text-align: center; font-size: .85rem; }
 .track .bear { display: block; overflow: visible; filter: drop-shadow(0 0 6px rgba(200,220,255,.8)); }
 .tail-chip.star.on { border-color: #a48cf0; }
+
+/* la Tenue des Étoiles (seulement l'apparence) */
+.shop-sub { color: rgba(255,255,255,.85); margin: -6px 0 10px; }
+.etoiles-title { color: #ffe9a8; text-shadow: 0 0 10px rgba(166,107,240,.9); }
+.i-bar { width: 80%; height: 7px; background: #eee6f7; border-radius: 99px; overflow: hidden; }
+.i-bar span { display: block; height: 100%; background: linear-gradient(90deg, #ff8c2b, #ffc93c); border-radius: 99px; }
+.aurora { animation: aurora 6s ease-in-out infinite alternate; }
+@keyframes aurora { from { opacity: .55 } to { opacity: 1 } }
+.milky { animation: milky 1.6s linear infinite; }
+@keyframes milky { to { stroke-dashoffset: -16 } }
+.track .runner.starry::before { content: '✦ ✧ ✦'; position: absolute; right: 78%; bottom: 14px; color: #ffe9a8; font-size: .8rem; letter-spacing: 2px; white-space: nowrap; text-shadow: 0 0 6px #a66bf0; animation: wake 1.2s ease-in-out infinite alternate; }
+@keyframes wake { from { opacity: .4; transform: translateX(4px) } to { opacity: 1 } }
 .tail-chip.gold { border-color: #ffd34d; background: linear-gradient(90deg, #fff6c8, #ffe48a); }
 
 /* la frappe (piste noire) */
