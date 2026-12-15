@@ -338,6 +338,23 @@
       if (calibration(Q).find(c => c.course === 'slalom').rows[0].runs !== 0) bad('abandon', 'une course abandonnée ne compte pas comme gagnée ou perdue');
     }
 
+    // 17. Une sauvegarde de la saison 2 (neuf queues, surprise, objets, carottes) passe intacte
+    {
+      const s2 = { name: 'Elena', lanex: true, carrots: 612, owned: ['noeud', 'cape', 'echarpe', 'skis', 'traineau'], eq: { neck: 'echarpe', back: 'cape', feet: 'skis', ride: 'traineau' },
+        best: Object.fromEntries(TAIL_RUNS.map(id => [id, 3]).concat([['chasse', 3], ['d6a', 2], ['erreurs', 2]])), tails: TAIL_RUNS.slice(), surprise: '2026-12-16T17:42:00.000Z', clean: { slalom_noir: true, geant_noir: true },
+        runs: Object.fromEntries(TAIL_RUNS.map(id => [id, { plays: 3, wins: 1, minFalls: 1 }])), runLog: [{ d: '2026-12-16T17:42:00.000Z', id: 'geant_noir', won: true, falls: 2, med: 7.1, acc: 91, n: 14, miss: [] }],
+        miss: { 'w:pied': 2, 'f:7×8': 1 }, words: { pied: { seen: 5, wrong: 2 } }, facts: { '7×8': { n: 6, wrong: 1, slow: 2, t: 31 } }, history: [], s2day: 'mar', bags: { renard: ['f:2×3'] }, due: {}, recent: [] };
+      const m2 = migrate(JSON.parse(JSON.stringify(s2)));
+      const same = Object.keys(s2).every(k => JSON.stringify(m2[k]) === JSON.stringify(s2[k]));
+      if (!same) bad('sauvegarde', 'une sauvegarde de saison 2 ne passe pas intacte');
+      if (m2.tails.length !== 9 || m2.surprise !== s2.surprise || m2.goldTail !== null || m2.stars3.length || m2.seenVortex !== false) bad('sauvegarde', 'saison 2 : queues, surprise ou nouveaux champs');
+      // le rang se calcule sur les étoiles gagnées, avec des seuils fixes : 4 jeux de plus (12 étoiles possibles) ne le font pas baisser
+      const stars = S => GAMES.reduce((s, g) => s + (S.best[g.id] || 0), 0);
+      if (stars(m2) !== 9 * 3 + 3 + 2 + 2) bad('sauvegarde', 'total d\'étoiles changé : ' + stars(m2));
+      const h = hpSummary(m2); if (h.pool !== 1 || h.cured !== 0 || h.descents !== 0) bad('bilan', 'hors-piste : ' + JSON.stringify(h));
+      if (calibration(m2).length !== 4 || calibration(m2)[3].course !== 'ours') bad('bilan', 'pas de ligne Vortex dans le calibrage');
+    }
+
     // 15. Rien n'a bougé : les lignes de RUNS d'avant sont identiques
     const RUNS_S2 = { renard1: [10, 10, 50, 2, 1, 10], renard2: [10, 10, 50, 2.5, 2, 20], renard3: [10, 10, 50, 3, 3, 30], slalom_bleu: [15, 25, 60, 6, 1, 10], slalom_rouge: [15, 25, 60, 4, 2, 20], slalom_noir: [20, 25, 60, 6, 3, 30], geant_bleu: [15, 25, 60, 6, 1, 10], geant_rouge: [15, 25, 60, 4, 2, 20], geant_noir: [20, 25, 60, 6, 3, 30], erreurs: [15, 25, 60, 6, 1, 10] };
     Object.entries(RUNS_S2).forEach(([id, v]) => { const R = RUNS[id], keys = Object.keys(R).sort().join(); if (JSON.stringify([R.limit, R.start, R.finish, R.pace, R.carrot, R.bonus]) !== JSON.stringify(v) || keys !== 'bonus,carrot,course,finish,level,limit,pace,start') bad('RUNS', `la ligne ${id} a changé`); });

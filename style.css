@@ -343,6 +343,12 @@ table.conj tr.hi td:first-child { border-radius: 8px 0 0 8px; } table.conj tr.hi
 .track .bear { display: block; overflow: visible; filter: drop-shadow(0 0 6px rgba(200,220,255,.8)); }
 .tail-chip.star.on { border-color: #a48cf0; }
 
+/* le ciel s'ouvre (une fois) */
+.sky-hole { width: 240px; height: 240px; border-radius: 50%; display: grid; place-items: center; margin: 6px auto 0;
+  background: radial-gradient(circle, #3b2fb5 0%, #241a6b 45%, rgba(18,12,58,0) 70%); box-shadow: 0 0 60px rgba(164,140,240,.6); animation: skyopen 1.6s ease-out; }
+.sky-hole .rabbit-wrap { width: 150px; }
+@keyframes skyopen { from { transform: scale(.2); opacity: 0 } }
+
 /* la Tenue des Étoiles (seulement l'apparence) */
 .shop-sub { color: rgba(255,255,255,.85); margin: -6px 0 10px; }
 .etoiles-title { color: #ffe9a8; text-shadow: 0 0 10px rgba(166,107,240,.9); }

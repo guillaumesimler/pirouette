@@ -153,6 +153,7 @@ function worldButtons(season) {
 
 function renderHome() {
   if (!S.lanex) return go('#lanex');
+  if (!S.seenVortex) return go('#ciel');
   if (!dayAuto) { dayAuto = true; const t = S2_DAYS.find(d => d.date === todayISO()); if (t) { S.s2day = t.id; save(); } }
   const wed = todayISO() === '2026-12-16';
   const msg = wed ? `Mercredi, la station se repose ! Pas de mission aujourd'hui, ${kidName()}… mais tu peux t'entraîner si tu veux.`
@@ -532,6 +533,7 @@ const W = id => (ALL_WORDS.find(w => w.id === id) || { w: id }).w;
 const COURSE = { slalom: 'Slalom des Mots', geant: 'Géant des Verbes', renard: 'Course du Renard' };
 const pct = x => x == null ? '–' : Math.round(100 * x) + ' %';
 function calibLine(c) {
+  if (c.course === 'ours') return `Vortex : ${c.rows.map(r => `${BEAR_NAME[r.id]} ${r.runs ? `${r.wins}/${r.runs} gagnées, médiane ${r.med != null ? fmtS(r.med) : '–'}, ${r.acc != null ? r.acc + ' % justes' : '–'}` : 'pas joué'}`).join(' · ')}.`;
   return `${COURSE[c.course]} : ${c.rows.map(r => `${game(r.id).title.split(' · ').pop()} ${r.runs ? `${r.wins}/${r.runs} gagnées, médiane ${r.med != null ? fmtS(r.med) : '–'}, ${r.acc != null ? r.acc + ' % justes' : '–'}` : 'pas jouée'}`).join(' · ')}. Chance de gagner ${game(c.last).title.split(' · ').pop()} : ${pct(c.p)}${c.p != null ? ` (d'après la ${c.from})` : ''}.`;
 }
 function missList() {
@@ -551,23 +553,43 @@ function parentData() {
   const words = Object.entries(S.words).filter(([, v]) => v.wrong > 0).sort((a, b) => b[1].wrong - a[1].wrong);
   const facts = Object.entries(S.facts).map(([k, v]) => ({ k, ...v, avg: v.t / v.n }))
     .filter(f => f.wrong || f.slow).sort((a, b) => (b.wrong * 2 + b.slow) - (a.wrong * 2 + a.slow) || b.avg - a.avg);
-  return { days, words, facts };
+  const divs = Object.entries(S.divs || {}).map(([k, v]) => ({ k: k.replace('÷', ' ÷ '), ...v, avg: v.t / v.n }))
+    .filter(f => f.wrong || f.slow).sort((a, b) => (b.wrong * 2 + b.slow) - (a.wrong * 2 + a.slow) || b.avg - a.avg);
+  return { days, words, facts, divs };
+}
+const toReview = l => l.map(f => `${f.k}${f.wrong ? ` (${f.wrong} erreur${f.wrong > 1 ? 's' : ''})` : ' (lent)'}`).join(', ');
+function hpLine() {
+  const h = hpSummary(S);
+  return `🏔️ Hors-piste : ${h.descents} descente${h.descents > 1 ? 's' : ''}${h.descents ? `, ${h.wins} gagnée${h.wins > 1 ? 's' : ''}, meilleure : ${h.bestFalls} chute${h.bestFalls > 1 ? 's' : ''}` : ''} · ${h.pool} erreur${h.pool > 1 ? 's' : ''} encore à guérir · ${h.cured} guérie${h.cured > 1 ? 's' : ''}`;
+}
+function treasureLine() {
+  const tenue = ITEMS.filter(it => it.season === 'etoiles' && S.owned.includes(it.id)).map(it => it.name);
+  return `🌌 Constellations : ${S.stars3.length ? S.stars3.map(id => CONSTELLATION[id]).join(', ') : 'aucune'} · ✨ Queue d'or : ${S.goldTail ? 'le ' + new Date(S.goldTail).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : 'pas encore'} · 👕 Tenue des Étoiles : ${tenue.length ? `${tenue.length}/6 (${tenue.join(', ')})` : '0/6'}${fullSet() ? ' · Lanex des Étoiles' : ''}`;
 }
 
-function buildReport() {
-  const { days, words, facts } = parentData();
+/* Le bilan. Par e-mail (mail = true) : aujourd'hui et la veille en entier, une ligne par jour plus ancien
+   (tout le journal voyage dans un lien mailto:, que certaines messageries coupent quand il est long). */
+function buildReport(mail = false) {
+  const { days, words, facts, divs } = parentData();
+  const keep = mail ? new Set([dayKey(new Date().toISOString()), dayKey(new Date(Date.now() - 864e5).toISOString())]) : null;
   const L = [`Bilan de ${kidName()} — Pirouette, le lapin magique`, `${new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} · ⭐ ${totalStars()}/${maxStars} étoiles · 🥕 ${S.carrots} carottes`, ''];
   for (const [d, hs] of Object.entries(days)) {
-    L.push(`📅 ${d} : ${hs.length} partie(s), ${mins(hs.reduce((s, h) => s + h.sec, 0))}`);
+    const head = `📅 ${d} : ${hs.length} partie(s), ${mins(hs.reduce((s, h) => s + h.sec, 0))}`;
+    if (keep && !keep.has(d)) { L.push(`${head}, ${hs.filter(h => h.st >= 1).length} avec au moins 1 étoile`); continue; }
+    L.push(head);
     for (const h of hs) L.push(`  ${hm(h.d)} ${game(h.g).title} : ${h.s}/${h.n} ${starTxt(h.st)}${h.note ? ' (' + h.note + ')' : ''}`);
     L.push('');
   }
+  if (keep && Object.keys(days).some(d => !keep.has(d))) L.push('(Le détail des jours plus anciens est dans l\'Espace parents.)', '');
   if (!S.history.length) L.push('Aucune partie terminée pour l\'instant.', '');
-  if (facts.length) L.push(`✖️ Tables à revoir : ${facts.slice(0, 10).map(f => `${f.k}${f.wrong ? ` (${f.wrong} erreur${f.wrong > 1 ? 's' : ''})` : ' (lent)'}`).join(', ')}`);
+  if (facts.length) L.push(`✖️ Tables à revoir : ${toReview(facts.slice(0, 10))}`);
+  if (divs.length) L.push(`➗ Divisions à revoir : ${toReview(divs.slice(0, 10))}`);
   if (words.length) L.push(`✏️ Mots à revoir : ${words.slice(0, 15).map(([id]) => W(id)).join(', ')}`);
   const miss = missList();
   if (miss.length) L.push(`🎯 Ratés de la saison 2 : ${miss.slice(0, 20).map(m => m.label).join(', ')}`);
+  L.push(hpLine());
   L.push(`🌠 Queues étoilées : ${S.tails.length}/9 · 🎁 ${S.surprise ? 'Grande surprise débloquée le ' + new Date(S.surprise).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }) : 'grande surprise pas encore débloquée'}`);
+  L.push(treasureLine());
   L.push('', 'Calibrage :', ...calibration(S).map(c => calibLine(c)));
   return L.join('\n');
 }
@@ -579,11 +601,11 @@ async function shareReport() {
   catch (e) { out.innerHTML = `<textarea rows="10" readonly>${text}</textarea>`; }
 }
 function mailReport() {
-  location.href = `mailto:${encodeURIComponent(S.email || '').replace('%40', '@')}?subject=${encodeURIComponent('Bilan de ' + kidName() + ' — Pirouette')}&body=${encodeURIComponent(buildReport())}`;
+  location.href = `mailto:${encodeURIComponent(S.email || '').replace('%40', '@')}?subject=${encodeURIComponent('Bilan de ' + kidName() + ' — Pirouette')}&body=${encodeURIComponent(buildReport(true))}`;
 }
 
 function renderParents() {
-  const { days, words, facts } = parentData();
+  const { days, words, facts, divs } = parentData();
   const today = days[dayKey(new Date().toISOString())] || [];
   $app.innerHTML = `${header("go('#')")}
   <section class="parents">
@@ -601,6 +623,7 @@ function renderParents() {
       <div><b>${S.chronoBest || 0} / 15</b><span>record chrono (verts)</span></div>
     </div>
     <div class="surprise-line">🎁 ${S.surprise ? `<b>Grande surprise débloquée le ${new Date(S.surprise).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}</b>` : `Grande surprise pas encore débloquée (slalom noir ${S.clean.slalom_noir ? '✅' : '⬜'}, géant noir ${S.clean.geant_noir ? '✅' : '⬜'}, avec 3 chutes au plus)`} · 🌠 ${S.tails.length}/9 queues</div>
+    <div class="surprise-line">${hpLine()}<br>${treasureLine()}</div>
     <h2>Courses de la saison 2</h2>
     ${S.runLog.length ? `<table class="ptable"><tr><th>Quand</th><th>Course</th><th>Résultat</th><th>Chutes</th><th>Médiane</th><th>Justes</th><th>Ratés</th></tr>
       ${S.runLog.slice().reverse().slice(0, 60).map(r => `<tr><td>${dayKey(r.d).split(' ').slice(0, 2).join(' ')} ${hm(r.d)}</td><td>${game(r.id).emoji} ${game(r.id).title}</td><td>${r.quit ? 'abandonnée' : r.won ? '🏁 gagnée' : 'rattrapée'}</td><td>${r.falls}</td><td>${r.med != null ? fmtS(r.med) : '–'}</td><td>${r.acc} %</td><td class="small">${r.miss.join(', ')}</td></tr>`).join('')}</table>` : '<p>Aucune course pour l\'instant.</p>'}
@@ -620,6 +643,8 @@ function renderParents() {
     </table>
     <h2>Tables de multiplication à revoir</h2>
     ${facts.length ? `<ul class="wlist">${facts.slice(0, 16).map(f => `<li><b>${f.k}</b> — ${f.wrong ? `${f.wrong} erreur${f.wrong > 1 ? 's' : ''}, ` : ''}${f.slow} lente${f.slow > 1 ? 's' : ''}, moyenne ${fmtS(f.avg)}</li>`).join('')}</ul>` : '<p>Rien à signaler (d\'après le défi chrono).</p>'}
+    <h2>Divisions à revoir (Vortex)</h2>
+    ${divs.length ? `<ul class="wlist">${divs.slice(0, 16).map(f => `<li><b>${f.k}</b> — ${f.wrong ? `${f.wrong} erreur${f.wrong > 1 ? 's' : ''}, ` : ''}${f.slow} lente${f.slow > 1 ? 's' : ''}, moyenne ${fmtS(f.avg)}</li>`).join('')}</ul>` : '<p>Rien à signaler pour l\'instant.</p>'}
     <h2>Mots de dictée à retravailler</h2>
     ${words.length ? `<ul class="wlist">${words.map(([id, v]) => `<li><b>${W(id)}</b> — ${v.wrong} erreur${v.wrong > 1 ? 's' : ''} / ${v.seen} fois</li>`).join('')}</ul>` : '<p>Aucune erreur pour l\'instant.</p>'}
     <p class="small">Les mots ratés reviennent plus souvent dans les dictées suivantes. Une partie = 10 questions ; les questions ratées sont reposées une fois à la fin, sans compter dans la note. Tout est enregistré sur cet appareil uniquement.</p>
@@ -640,6 +665,7 @@ function route() {
   if (h[0] === 'jeu') { if (!G || G.g.id !== h[1]) { const g = game(h[1]); if (!g) return go('#'); G = newGame(g); } return showQ(); }
   if (h[0] === 'course') return showRunRoute(h[1]);
   if (h[0] === 'lanex') return renderReveal();
+  if (h[0] === 'ciel') return renderSky();
   if (h[0] === 'surprise') return renderSurprise();
   if (h[0] === 'terrier') return renderShop();
   if (h[0] === 'parents') return renderParents();

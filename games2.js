@@ -460,7 +460,19 @@ function calibration(S) {
     const p = src.med && src.acc != null ? simulate(last, src.med * (src === rows[2] ? 1 : 1.3), src.acc / 100, 1500) : null;
     out.push({ course, rows, last, p, from: src === rows[2] ? 'noire' : 'rouge (temps × 1,3 pour taper)' });
   }
+  // le Vortex : par ours, victoires, temps médian, justesse (pas de chance simulée)
+  out.push({ course: 'ours', rows: BEARS.map(id => {
+    const logs = S.runLog.filter(x => x.id === id);
+    return { id, runs: logs.filter(x => !x.quit).length, wins: logs.filter(x => x.won).length, med: median(logs.filter(x => x.med != null).map(x => x.med)), acc: logs.length ? Math.round(logs.reduce((s, x) => s + x.acc, 0) / logs.length) : null };
+  }) });
   return out;
+}
+
+/* Le hors-piste pour le bilan : descentes, meilleur nombre de chutes, erreurs encore à guérir, erreurs guéries */
+function hpSummary(S) {
+  const logs = S.runLog.filter(x => x.id === 'hors_piste' && !x.quit);
+  return { descents: logs.length, wins: logs.filter(x => x.won).length, bestFalls: logs.length ? Math.min(...logs.map(x => x.falls)) : null,
+    pool: Object.keys(hpPool(S)).length, cured: Object.keys(S.hpOk || {}).filter(k => hpCured(S, k)).length };
 }
 
 /* ---------- Dictées de phrases ---------- */
@@ -524,6 +536,8 @@ GAMES.push(...RUN_GAMES,
 const S2_DAYS = [
   { id: 'lun', label: 'Lundi', date: '2026-12-14', games: ['renard1', 'slalom_bleu', 'geant_bleu', 'd6a', 'pronoms', 'gj', 'chasse'] },
   { id: 'mar', label: 'Mardi', date: '2026-12-15', games: ['renard2', 'slalom_rouge', 'geant_rouge', 'd6b', 'jenous', 'onom', 'angles'] },
-  { id: 'jeu', label: 'Jeudi', date: '2026-12-17', games: ['renard3', 'slalom_noir', 'geant_noir', 'd7', 'expr', 'polygones'] },
-  { id: 'ven', label: 'Vendredi', date: '2026-12-18', games: ['erreurs', 'slalom_noir', 'geant_noir', 'd3', 'devin', 'cercle'] }
+  // jeudi et vendredi refaits le 15/12 (le renard et les noires peuvent déjà être gagnés) ; tout le reste reste ouvert.
+  // hors_piste les deux jours exprès : une erreur ne guérit qu'un deuxième jour.
+  { id: 'jeu', label: 'Jeudi', date: '2026-12-17', games: ['ours1', 'ours2', 'hors_piste', 'd7', 'expr', 'polygones'] },
+  { id: 'ven', label: 'Vendredi', date: '2026-12-18', games: ['ours3', 'hors_piste', 'd3', 'devin', 'cercle'] }
 ];

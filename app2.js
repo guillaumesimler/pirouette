@@ -114,6 +114,23 @@ function revealStep() {
   S.lanex = true; save(); go('#');
 }
 
+/* ---------- Le ciel s'ouvre : joué une fois, à la première ouverture après la mise à jour (S.seenVortex) ---------- */
+function renderSky() {
+  $app.innerHTML = `<section class="reveal sky-scene">
+    <div class="sky-hole"><div class="rabbit-wrap dance">${lanexSVG()}</div></div>
+    <div class="bubble reveal-text">${S.surprise ? 'Le coffre de Monsieur Chamois est ouvert, mais la montagne n\'a pas dit son dernier mot.' : 'La montagne a encore des secrets.'}
+      Derrière la dernière piste noire commence <b>le Hors-piste</b> : une neige que personne n'a jamais touchée. Les portes y sont faites des erreurs que Pirouette a laissées derrière elle. Celle qui les franchit toutes, ou presque, voit pousser une queue que les vieux livres ne connaissent pas : <b>la queue d'or</b>.<br><br>
+      La même nuit, un trou d'étoiles s'ouvre au-dessus de la station : <b>le Vortex intersidéral</b>. Les ours polaires des constellations y patinent : <b>Flocon</b>, l'ourson de la Petite Ourse, <b>Boréale</b>, la Grande Ourse, et <b>Polaris</b>, le géant de l'Étoile polaire. Pour leur échapper, il faut savoir partager : chaque division juste donne de l'avance.<br><br>
+      Et dans le Terrier, une malle est tombée du ciel : <b>la Tenue des Étoiles</b>. Six pièces. Les skis sont taillés dans la Voie lactée.</div>
+    <div class="result-btns">
+      <button class="btn-main" onclick="skySeen('#monde/station')">🏔️ Voir le Hors-piste</button>
+      <button class="btn-main alt" onclick="skySeen('#monde/vortex')">🌀 Entrer dans le Vortex</button>
+    </div>
+  </section>`;
+  sfx.win();
+}
+function skySeen(h) { S.seenVortex = true; save(); go(h); }
+
 /* ---------- La grande surprise ---------- */
 function renderSurprise() {
   if (!S.surprise) return go('#terrier');
