@@ -6,9 +6,13 @@ Première version : décembre 2026, pour deux jours de révision à la maison (C
 
 **Saison 2 (la Station des Neiges)** : semaine du 14 décembre 2026, Textes 5, 6 et 7, d'après la spec `specs/2026-12-12_spec_season-2.md` (copie du vault). La saison 1 reste jouable sous « Saison 1 : l'automne » ; la page d'accueil ouvre sur la saison 2. Voir § 8.
 
+**Extension du 15 décembre (le Hors-piste, le Vortex intersidéral, la Tenue des Étoiles)** : d'après `specs/2026-12-15_spec_hors-piste-vortex.md`. Voir § 8, « Après le coffre ».
+
 ---
 
 ## 1. L'histoire
+
+L'histoire est tenue dans le vault ; cette section en est la copie.
 
 **Pirouette** est un lapin magique blanc aux oreilles roses. Le vent d'automne a dispersé ses formules magiques dans **cinq mondes**. L'enfant l'aide à les retrouver en révisant.
 
@@ -111,11 +115,11 @@ Attention au cache : `tests.html` recharge toujours la dernière version de `dat
 - Une porte : `{"id":"g49","s":"<phrase avec ▢>","a":"<c'est|s'est|ces|ses|sait|sais>","e":"<explication>","say":"<la phrase complète>"}` ; au moins 6 portes par forme.
 - Un verbe : `VERBS.<infinitif> = { f: [6 formes], near: [6 × 3 formes proches] }` ; une phrase de verbe dans `VSENT` : `{s, v, p (0 = je … 5 = ils), src}`.
 - Une dictée de phrase : `{"id","game":"d6a|d6b|d7|d3","text":"… {0} … {1}","targets":[{a, o:[fausses], e}],"say"}` ; `text` avec les bonnes réponses doit redonner `say` exactement.
-- Une piste : une ligne de `RUNS` (`course`, `level`, `limit` secondes, `start`, `finish`, `pace`, `carrot`, `bonus`) et une ligne dans `RUN_GAMES` (`games2.js`).
+- Une piste : une ligne de `RUNS` (`course`, `level`, `limit` secondes, `start`, `finish`, `pace`, `carrot`, `bonus`) et une ligne dans `RUN_GAMES` (`games2.js`). Champs facultatifs : `min` (pas de victoire avant cette question, l'avance plafonne à `finish` ; une ligne sans `min` marche comme avant), `fixed` + `maxFalls` (longueur fixe, perdue à la chute `maxFalls + 1`, sans avance ni poursuivant : le hors-piste), `divisors` et `gap` (les ours). Un bonus de victoire payé une fois par jour : ajouter l'id à `BONUS_ONCE_A_DAY` (`data2.js`).
 - Les journées : `S2_DAYS` dans `games2.js` (date et liste des jeux).
 - Après tout ajout : `review.html` montre le contenu tel qu'il sera joué, pour une relecture.
 
-**Ajouter un accessoire** : une ligne dans `ITEMS` (`id`, `name`, `slot`, `price`, `emoji`) et sa couche dans `rabbitSVG()` (`${isOn('<id>') ? `<g class="acc">…</g>` : ''}`). Le total d'étoiles maximum et le rang se recalculent seuls ; ajuster les seuils de `rank()` si on ajoute beaucoup de jeux. Les objets d'hiver portent `season:2` ; leur couche est dans `lanexSVG()` (`app2.js`), qui porte aussi toutes les couches de la saison 1.
+**Ajouter un accessoire** : une ligne dans `ITEMS` (`id`, `name`, `slot`, `price`, `emoji`) et sa couche dans `rabbitSVG()` (`${isOn('<id>') ? `<g class="acc">…</g>` : ''}`). Le total d'étoiles maximum et le rang se recalculent seuls ; ajuster les seuils de `rank()` si on ajoute beaucoup de jeux. Les objets d'hiver portent `season:2` ; leur couche est dans `lanexSVG()` (`app2.js`), qui porte aussi toutes les couches de la saison 1. La Tenue des Étoiles porte `season:'etoiles'` (sa propre section du Terrier) et deux emplacements nouveaux, `body` et `boots`. Ordre des couches : combinaison sous l'écharpe, la cape et le pendentif ; bottes par-dessus la combinaison ; skis en dernier. Vérifier une nouvelle couche avec les anciens objets et 0, 9 et 10 queues, à 60 px de large.
 
 **Publier** : commit puis push sur `main` ; GitHub Pages met le site à jour en une minute environ. Vérifier en ligne (`curl` sur la page et sur un mp3). Le mode de publication à suivre (branche et pull request, ou directement `main`) est une décision du vault (R4), pas de ce fichier.
 
@@ -149,8 +153,45 @@ Une question reposée ne rapporte pas de carotte. Étoiles : 3 = gagnée avec 2 
 
 **Boutique d'hiver** : écharpe 50 · bonnet 80 · moufles 110 · lunettes de ski 150 · luge 200 · skis 280 · traîneau 400 🥕. Les objets de la saison 1 restent et vont sur la Lanex.
 
-**Journées** (`S2_DAYS`, environ 35 à 40 minutes avec un rappel de maths de la saison 1) : lundi `renard1, slalom_bleu, geant_bleu, d6a, pronoms, gj, chasse` · mardi `renard2, slalom_rouge, geant_rouge, d6b, jenous, onom, angles` · mercredi repos · jeudi `renard3, slalom_noir, geant_noir, d7, expr, polygones` · vendredi `erreurs, slalom_noir, geant_noir, d3, devin, cercle`. La journée se choisit toute seule d'après la date.
+**Journées** (`S2_DAYS`, environ 35 à 40 minutes avec un rappel de maths de la saison 1) : lundi `renard1, slalom_bleu, geant_bleu, d6a, pronoms, gj, chasse` · mardi `renard2, slalom_rouge, geant_rouge, d6b, jenous, onom, angles` · mercredi repos · jeudi et vendredi : revus le 15 décembre, voir « Après le coffre » plus bas. La journée se choisit toute seule d'après la date.
 
 **Espace parents.** Journal des courses (chutes, temps médian, justesse, ratés), bloc **Calibrage** (par parcours : victoires, temps médian, justesse, et la chance de gagner la noire simulée avec ses chiffres ; sans noire jouée, on part de la rouge avec un temps × 1,3 pour taper), liste des ratés, compteur de queues. Un champ **e-mail** (gardé sur l'appareil) pré-adresse le bilan : le bouton « ✉️ Envoie ton bilan » apparaît sur l'accueil quand la mission du jour est finie ; il ouvre un e-mail prêt, il reste à appuyer sur Envoyer.
 
-**Chances de gagner** (spec § 2, vérifiées par `tests.html` avec un temps de réponse log-normal) : à 5 s et 90 % justes, renard 1 / 2 / 3 ≈ 84 / 71 / 48 % ; piste noire à 9 s, 90 / 80 / 70 % justes ≈ 97 / 76 / 34 %.
+**Chances de gagner** (spec § 2, vérifiées par `tests.html` avec un temps de réponse log-normal) : à 5 s et 90 % justes, renard 1 / 2 / 3 ≈ 84 / 71 / 48 % ; piste noire à 9 s, 90 / 80 / 70 % justes ≈ 97 / 76 / 34 % ; ours 1 / 2 / 3 ≈ 96 / 87 / 37 %.
+
+### Après le coffre (extension du 15 décembre)
+
+Tenue dans le vault, `stories/pirouette_s2.md`, section « Après le coffre » ; ceci en est la copie.
+
+> Le coffre de Monsieur Chamois est ouvert, mais la montagne n'a pas dit son dernier mot. Derrière la dernière piste noire commence **le Hors-piste** : une neige que personne n'a jamais touchée. Les portes y sont faites des erreurs que Pirouette a laissées derrière elle. Celle qui les franchit toutes, ou presque, voit pousser une queue que les vieux livres ne connaissent pas : **la queue d'or**.
+>
+> La même nuit, un trou d'étoiles s'ouvre au-dessus de la station : **le Vortex intersidéral**. Les ours polaires des constellations y patinent. **Flocon**, l'ourson de la Petite Ourse, **Boréale**, la Grande Ourse, et **Polaris**, le géant de l'Étoile polaire. Pour leur échapper, il faut savoir partager : chaque division juste donne de l'avance.
+>
+> Et dans le Terrier, une malle est tombée du ciel : **la Tenue des Étoiles**. Six pièces. Les skis sont taillés dans la Voie lactée.
+
+Une courte scène se joue une fois, à la première ouverture après la mise à jour (`#ciel`, `S.seenVortex`) : le ciel s'ouvre, deux boutons, « Voir le Hors-piste » et « Entrer dans le Vortex ».
+
+**Le Hors-piste** (`hors_piste`, monde `station`, ouvert par la Grande Surprise). 20 portes exactement, toutes à taper ; 30 s par question, temps écoulé = chute, la vitesse ne rapporte rien ; gagné à la 20e avec 3 chutes au plus, perdu à la 4e chute (l'avalanche avance d'un cran par chute). Une question ratée ne revient pas dans la même descente. Étoiles : 3 = gagné avec 0 ou 1 chute ; 2 = gagné ; 1 = perdu avec au moins 10 justes. 4 🥕 par bonne réponse, 40 pour la victoire (une fois par jour). Première victoire : **la queue d'or**, gardée à part (`S.goldTail`), jamais dans `S.tails` ni `TAIL_RUNS` (les « / 9 » en dépendent).
+- *Les questions* (`horsPisteKeys`) : ses erreurs (`S.miss` et les mots de `S.words` avec `wrong > 0`), d'abord celles pas encore tapées juste aujourd'hui, les plus ratées en tête, puis celles déjà tapées juste aujourd'hui ; s'il en manque, des mots ★★★, puis ★★, puis des formes de verbes, jamais vus d'abord.
+- *Guérison* : une erreur tapée juste au hors-piste **deux jours différents** sort du tirage et `S.miss[clé]` passe à 0 ; les jours sont dans `S.hpOk`. Un nouveau raté, dans n'importe quel jeu, efface ses jours.
+- *Les dictées de phrases* écrivent maintenant leurs ratés : chaque cible fausse au premier passage ajoute 1 à `S.miss['p:<id phrase>:<n° cible>']`. Au hors-piste, la phrase est montrée avec ce seul mot en blanc ; sur la piste des erreurs, avec les choix de la dictée. `review.html` les montre tous.
+
+**Le Vortex intersidéral** (monde `vortex`, ours polaire en SVG, pas l'émoji). Trois ours, le moteur des courses avec le champ `min` = 15 :
+
+| Course | Divisions | Temps | Départ | Arrivée | Rythme | 🥕 | Bonus (1×/jour) |
+|---|---|---|---|---|---|---|---|
+| `ours1` Flocon | par 2, 3, 4, 5, 10 (45) | 12 s | 15 | 60 | 3 | 2 | 10 |
+| `ours2` Boréale | par 2 à 10 (81) | 12 s | 15 | 60 | 4 | 3 | 20 |
+| `ours3` Polaris | par 2 à 10, une sur deux en « 7 × ? = 56 » | 12 s | 15 | 60 | 5 | 4 | 30 |
+
+Ouvertures : `ours1` après `renard3`, puis l'un après l'autre. Divisions exactes seulement, clé `d:<c>÷<diviseur>` (la forme à trou a la même clé). Les 6 premières questions : ses ratées dues, puis ses faits les plus ratés ou lents ; le reste au tirage sans répétition (sac `ours`). **La réponse ne compte qu'au ✓** (`keypadStep`), sinon on essaierait les chiffres un par un. Statistiques à part, `S.divs` (jamais dans `S.facts`) ; une clé `d:` est ignorée par la piste des erreurs et le hors-piste. Chaque ours battu allume une constellation au Terrier (`S.stars3`) ; pas de queue. Les rythmes sont une première estimation, à fixer quand elle aura joué.
+
+**La Tenue des Étoiles** (au Terrier, au-dessus de la boutique d'hiver) : bâtons de comète 120 · casque de givre étoilé 180 · masque d'aurore boréale 260 · combinaison de la Nuit 450 · bottes de sept lieues 650 · skis de la Voie lactée 1 000 🥕 (2 660 en tout). Une barre « 90 / 260 🥕 » tant qu'une pièce n'est pas achetable. Les six portées : aurore derrière Pirouette, étoiles dans son sillage, titre « Lanex des Étoiles ». Seulement l'apparence : aucune pièce ne change un temps, une avance ou une chute.
+
+**Journées, révisées** : jeudi `ours1, ours2, hors_piste, d7, expr, polygones` · vendredi `ours3, hors_piste, d3, devin, cercle`. Le ✅ du hors-piste veut dire « joué aujourd'hui avec au moins 1 étoile ».
+
+**Courses laissées en route** : la course en cours est gardée dans `S.openRun` après chaque réponse. Si on la retrouve (on quitte, on lance une autre course, on recharge la page), elle est notée « abandonnée · 6 questions · 2 chutes » : comptée dans les parties et la justesse, jamais comme victoire ou défaite, sans étoile.
+
+**Le bilan** ajoute une ligne Hors-piste (descentes, meilleur nombre de chutes, erreurs à guérir, guéries), le Vortex dans le Calibrage, les divisions à revoir, les constellations, la queue d'or et la Tenue. **L'e-mail** donne aujourd'hui et la veille en entier, une ligne par jour plus ancien (le lien `mailto:` grandit chaque jour et certaines messageries coupent les longs) ; l'Espace parents garde tout.
+
+**Champs ajoutés à la sauvegarde** (valeur par défaut dans `DEFAULT` et `migrate()`, rien de renommé) : `hpOk`, `goldTail`, `openRun`, `divs`, `stars3`, `seenVortex`.

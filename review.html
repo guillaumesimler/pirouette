@@ -24,7 +24,7 @@
 <body>
   <h1>Saison 2 — relecture</h1>
   <p class="small">Tout le contenu tel que les jeux le montrent : bonnes réponses, fausses orthographes fabriquées, lettres à toucher, formes proches. Les lignes ✔ sont celles que la fabrication avait signalées comme douteuses, corrigées le 13 décembre. Pour corriger : <code>data2.js</code> (saison 2) ou <code>data.js</code> (mots de la saison 1), puis <code>tests.html</code>.</p>
-  <nav><a href="#mots">Mots</a><a href="#portes">Portes</a><a href="#verbes">Verbes</a><a href="#vsent">Phrases de verbes</a><a href="#dictees">Dictées</a><a href="#exos">Exercices</a><a href="#pistes">Pistes</a></nav>
+  <nav><a href="#mots">Mots</a><a href="#portes">Portes</a><a href="#verbes">Verbes</a><a href="#vsent">Phrases de verbes</a><a href="#dictees">Dictées</a><a href="#blancs">Blancs (hors-piste)</a><a href="#exos">Exercices</a><a href="#pistes">Pistes</a></nav>
   <div id="out">Chargement…</div>
   <script src="data.js"></script>
   <script src="data2.js"></script>
@@ -98,6 +98,17 @@
   });
   html.push('</table>');
 
+  // Les blancs de dictée, tels que le hors-piste les pose (une cible ratée = une question à taper)
+  const nBlanks = S2DATA.phrases.reduce((s, x) => s + x.targets.length, 0);
+  html.push(`<h2 id="blancs">Hors-piste : les blancs des dictées (${nBlanks})</h2>
+    <p class="small">Une cible ratée dans une dictée de phrase revient au hors-piste ainsi : la phrase entendue, les autres mots déjà écrits, ce mot-là à taper sur le clavier. Sur la piste des erreurs, la même question est posée avec les choix de la dictée.</p>
+    <table><tr><th>Clé</th><th>Ce qu'elle voit</th><th>Ce qu'elle tape</th><th>Explication</th><th></th></tr>`);
+  S2DATA.phrases.forEach(x => x.targets.forEach((t, i) => {
+    const b = phraseBlank(x, i);
+    html.push(`<tr><td class="small">p:${x.id}:${i}</td><td>${esc(b.before)}<span class="gap">▢</span>${esc(b.after)}</td><td><b class="ok">${esc(t.a)}</b></td><td class="small">${t.e}</td><td>${play(x.id)}</td></tr>`);
+  }));
+  html.push('</table>');
+
   // Exercices
   const EN = { pronoms: 'Qui se cache derrière ?', jenous: 'Je ou nous ?', gj: 'g, ge ou j ?', onom: 'on ou om ?', expr: 'Les expressions de Rémi', devin: 'Les devinettes' };
   html.push(`<h2 id="exos">Exercices</h2>`);
@@ -109,9 +120,9 @@
 
   // Pistes
   html.push(`<h2 id="pistes">Pistes (table RUNS de data2.js)</h2>
-    <div class="note small">Bonne réponse : + les secondes entières qui restent. Erreur ou temps écoulé : −5. Après chaque question, le poursuivant avance de « rythme ». Gagné à « arrivée » d'avance, perdu à 0.</div>
-    <table><tr><th>Piste</th><th>Temps</th><th>Départ</th><th>Arrivée</th><th>Rythme</th><th>🥕 / bonne réponse</th><th>Bonus victoire</th></tr>`);
-  Object.entries(RUNS).forEach(([id, r]) => { const g = GAMES.find(x => x.id === id); html.push(`<tr><td>${g ? g.title : id}</td><td>${r.limit} s</td><td>${r.start}</td><td>${r.finish}</td><td>${r.pace}</td><td>${r.carrot}</td><td>${r.bonus}</td></tr>`); });
+    <div class="note small">Bonne réponse : + les secondes entières qui restent. Erreur ou temps écoulé : −5. Après chaque question, le poursuivant avance de « rythme ». Gagné à « arrivée » d'avance, perdu à 0. « Min. » : pas de victoire avant cette question. Le hors-piste est à part : 20 questions, perdu à la 4e chute. Bonus marqué « 1×/jour » : seulement à la première victoire du jour.</div>
+    <table><tr><th>Piste</th><th>Temps</th><th>Départ</th><th>Arrivée</th><th>Rythme</th><th>Min.</th><th>🥕 / bonne réponse</th><th>Bonus victoire</th></tr>`);
+  Object.entries(RUNS).forEach(([id, r]) => { const g = GAMES.find(x => x.id === id); html.push(`<tr><td>${g ? g.title : id}</td><td>${r.limit} s</td><td>${r.fixed ? '–' : r.start}</td><td>${r.fixed ? r.fixed + ' questions' : r.finish}</td><td>${r.fixed ? `${r.maxFalls} chutes au plus` : r.pace}</td><td>${r.min || '–'}</td><td>${r.carrot}</td><td>${r.bonus}${BONUS_ONCE_A_DAY.includes(id) ? ' (1×/jour)' : ''}</td></tr>`); });
   html.push('</table>');
 
   document.getElementById('out').innerHTML = html.join('');
