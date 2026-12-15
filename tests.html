@@ -60,6 +60,7 @@
         for (let i = 0; i < 30; i++) {
           const q = deck.next(), where = `${g.id} ${q.key}`;
           if (/undefined|NaN/.test(JSON.stringify(q))) { bad(where, 'valeur vide'); continue; }
+          if (q.kind === 'keypad' && q.div) { if (q.c !== q.d * +q.answer || +q.answer < 2 || +q.answer > 10 || !q.confirm) bad(where, 'division fausse'); continue; }
           if (q.kind === 'keypad') { if (+q.answer !== q.a * q.b) bad(where, 'calcul faux'); continue; }
           if (q.kind === 'type') { if (!q.answer || !q.answer.trim()) bad(where, 'rien à taper'); continue; }
           checkChoice(where, q);
@@ -177,7 +178,8 @@
     win(U, 'slalom_noir', 3); if (!U.surprise) bad('surprise', 'pas ouverte avec les deux noires propres');
 
     // 10. Le moteur retrouve les chances de victoire de la spec (§ 2), à 5 points près
-    [['renard1', 5, .9, .84], ['renard2', 5, .9, .71], ['renard3', 5, .9, .48], ['slalom_noir', 9, .9, .97], ['slalom_noir', 9, .8, .76], ['slalom_noir', 9, .7, .34]].forEach(([id, t, acc, want]) => {
+    [['renard1', 5, .9, .84], ['renard2', 5, .9, .71], ['renard3', 5, .9, .48], ['slalom_noir', 9, .9, .97], ['slalom_noir', 9, .8, .76], ['slalom_noir', 9, .7, .34],
+     ['ours1', 5, .9, .96], ['ours2', 5, .9, .87], ['ours3', 5, .9, .37]].forEach(([id, t, acc, want]) => {
       const p = simulate(id, t, acc, 4000, 11);
       sims.push([id, `${t} s, ${Math.round(acc * 100)} % justes`, Math.round(want * 100) + ' %', Math.round(p * 100) + ' %']);
       if (Math.abs(p - want) > .05) bad('simulation', `${id} à ${t} s et ${acc * 100} % : ${Math.round(p * 100)} % au lieu de ${want * 100} %`);
@@ -276,6 +278,49 @@
       }));
       const H = migrate({}); noteMiss(H, `p:${S2DATA.phrases[0].id}:0`);
       if (H.miss[`p:${S2DATA.phrases[0].id}:0`] !== 1 || !hpPool(H)[`p:${S2DATA.phrases[0].id}:0`]) bad('dictée', 'une cible ratée ne va pas dans S.miss');
+    }
+
+    // 16. Le Vortex (spec § 3)
+    {
+      if (DIV_KEYS.length !== 81 || new Set(DIV_KEYS).size !== 81) bad('vortex', `${DIV_KEYS.length} divisions au lieu de 81`);
+      DIV_KEYS.forEach(k => { const [c, d] = divParts(k), q = c / d; if (!Number.isInteger(q) || q < 2 || q > 10 || d < 2 || d > 10) bad('vortex', 'division inexacte ou hors 2 à 10 : ' + k); });
+      if (divKeysFor('ours1').length !== 45 || divKeysFor('ours2').length !== 81 || divKeysFor('ours3').length !== 81) bad('vortex', 'il faut 45 / 81 / 81 divisions');
+      let gaps = 0, plain = 0;
+      for (let r = 0; r < 100; r++) {
+        const d1 = makeDeck('ours1'), d3 = makeDeck('ours3');
+        for (let i = 0; i < 30; i++) {
+          const q = d1.next(); if (![2, 3, 4, 5, 10].includes(q.d)) bad('vortex', 'ours1 demande une division par ' + q.d);
+          const q3 = d3.next(); if (q3.gap) { gaps++; if (!q3.show.startsWith(`${q3.d} × `)) bad('vortex', 'forme à trou : ' + q3.show); } else plain++;
+          if (q3.explain !== `${q3.c} ÷ ${q3.d} = <b>${q3.answer}</b>, car ${q3.d} × ${q3.answer} = ${q3.c}`) bad('vortex', 'explication ' + q3.explain);
+        }
+      }
+      if (Math.abs(gaps - plain) > 0.1 * (gaps + plain)) bad('vortex', `ours3 : ${gaps} à trou pour ${plain} divisions, il faut une sur deux`);
+      // jamais gagnée avant la question 15, même en répondant parfaitement et très vite
+      for (const id of BEARS) for (const t of [0.2, 1, 3]) {
+        const st = runInit(id);
+        for (let i = 0; i < 40 && !st.over; i++) { runAnswer(st, true, t); if (st.over === 'won' && st.n < 15) bad('vortex', `${id} gagnée à la question ${st.n}`); runChase(st); }
+        if (st.over !== 'won' || st.n !== 15) bad('vortex', `${id} à ${t} s, sans faute : ${st.over} à la question ${st.n} (attendu gagnée à 15)`);
+        if (!(st.capped === false)) bad('vortex', 'plafond encore affiché après la question 15');
+      }
+      const fs = simulate('ours3', 2, 1, 2000, 3); if (fs < 0.99) bad('vortex', 'ours3 sans faute et rapide doit presque toujours gagner');
+      // une division n'entre jamais dans S.facts, une table oui
+      const H = migrate({}), dq = divFromKey('d:56÷7', false);
+      noteStats(H, dq, false, null, 12); noteStats(H, dq, true, 6, 12); noteStats(H, factFromKey('f:7×8'), true, 3, 10);
+      if (Object.keys(H.facts).join() !== '7×8' || !H.divs['56÷7'] || H.divs['56÷7'].n !== 2 || H.divs['56÷7'].wrong !== 1 || H.divs['56÷7'].slow !== 1) bad('vortex', 'statistiques : les divisions vont dans S.divs, jamais dans S.facts');
+      if (questionFromKey('d:56÷7') || hpValid('d:56÷7')) bad('vortex', 'une division ne va ni sur la piste des erreurs ni au hors-piste');
+      // le bon chiffre sans ✓ ne répond pas ; avec ✓ oui ; les tables gardent la réponse immédiate
+      if (keypadStep(dq, '', '8').result !== null || keypadStep(dq, '8', 'ok').result !== true || keypadStep(dq, '7', 'ok').result !== false) bad('vortex', 'divisions : réponse seulement au ✓');
+      const fq = factFromKey('f:7×8'); if (keypadStep(fq, '5', '6').result !== true) bad('renard', 'les tables doivent répondre dès le bon nombre tapé');
+      // ouvertures et bonus
+      const O = migrate({}), win = (S, id, d) => { const st = runInit(id); st.over = 'won'; st.n = 15; return recordRun(S, st, d); };
+      if (isOpen(O, 'ours1')) bad('vortex', 'ours1 ouvert sans le renard 3');
+      win(O, 'renard3'); if (!isOpen(O, 'ours1') || isOpen(O, 'ours2')) bad('vortex', 'ours1 s\'ouvre après le renard 3, ours2 après ours1');
+      const dA = new Date('2026-12-17T10:00:00'), dB = new Date('2026-12-17T17:00:00'), dC = new Date('2026-12-18T10:00:00');
+      const b1 = winBonus(O, 'ours1', dA); const r1 = win(O, 'ours1', dA); const b2 = winBonus(O, 'ours1', dB); win(O, 'ours1', dB); const b3 = winBonus(O, 'ours1', dC);
+      if (b1 !== 10 || b2 !== 0 || b3 !== 10) bad('bonus', `ours1 : ${b1}, ${b2} le même jour, ${b3} le lendemain (attendu 10, 0, 10)`);
+      if (!isOpen(O, 'ours2') || !r1.constellation || O.tails.length !== 1) bad('vortex', 'ours1 battu : constellation, pas de queue');
+      win(O, 'ours2', dA); const r3 = win(O, 'ours3', dA);
+      if (!r3.allStars3 || O.stars3.length !== 3 || O.tails.length !== 1) bad('vortex', 'les trois ours : trois constellations, pas de queue');
     }
 
     // 14. Courses laissées en route : exactement une ligne « abandonnée »

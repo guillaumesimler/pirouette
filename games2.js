@@ -110,6 +110,31 @@ function factQ() {
   return { kind: 'keypad', key: `f:${Math.min(a, b)}×${Math.max(a, b)}`, a, b, c: a * b, answer: String(a * b), right: `${a} × ${b} = ${a * b}`, explain: `${a} × ${b} = <b>${a * b}</b>` };
 }
 
+/* ---------- Le Vortex : divisions exactes ----------
+   De chaque fait a × b des tables 2 à 10, les deux divisions c ÷ a et c ÷ b (une seule si a = b).
+   Clé d:<c>÷<diviseur> ; la forme « 7 × ? = 56 » a la même clé (c'est le même fait). */
+const DIV_KEYS = []; for (let a = 2; a <= 10; a++) for (let b = a; b <= 10; b++) { DIV_KEYS.push(`d:${a * b}÷${a}`); if (a !== b) DIV_KEYS.push(`d:${a * b}÷${b}`); }
+const divParts = k => k.slice(2).split('÷').map(Number);
+const divKeysFor = id => DIV_KEYS.filter(k => RUNS[id].divisors.includes(divParts(k)[1]));
+/* confirm : la réponse ne compte qu'au ✓ (sinon on essaierait les chiffres un par un) */
+function divFromKey(k, gap) {
+  const [c, d] = divParts(k), q = c / d;
+  return {
+    kind: 'keypad', key: k, div: true, confirm: true, gap: !!gap, c, d, answer: String(q), right: `${c} ÷ ${d} = ${q}`,
+    show: gap ? `${d} × <span class="ans" id="ans">?</span> = ${c}` : `${c} ÷ ${d} = <span class="ans" id="ans">?</span>`,
+    explain: `${c} ÷ ${d} = <b>${q}</b>, car ${d} × ${q} = ${c}`
+  };
+}
+
+/* Une touche du pavé : renvoie la saisie et le résultat (null = on attend).
+   Les tables : juste dès que c'est tapé, ✓ avec autre chose = faux. Les divisions (confirm) : seulement au ✓. */
+function keypadStep(q, input, k) {
+  if (k === 'back') return { input: input.slice(0, -1), result: null };
+  if (k === 'ok') return { input, result: input ? !!q.confirm && input === q.answer : null };
+  if (input.length < 3) input += k;
+  return { input, result: !q.confirm && input === q.answer ? true : null };
+}
+
 /* ---------- Le paquet de questions d'une course ---------- */
 /* Une course pioche dans un paquet ; une question ratée revient 3 questions plus tard. */
 /* ---------- Tirage sans répétition (pistes et renard) ----------
@@ -188,6 +213,15 @@ function makeDeck(id) {
     const mixed = []; const pq = shuffle(plain);
     for (let i = 0; i < 20 && (sents.length || pq.length); i++) mixed.push(i % 2 === 0 && sents.length ? sents.shift() : pq.length ? pq.shift() : sents.shift());
     return keep(upFront(pri.map(vq), mixed));
+  };
+  else if (R.course === 'ours') build = () => {
+    // les 6 premières : ses ratées dues, puis ses faits les plus ratés ou lents (S.divs) ; le reste au tirage sans répétition
+    const keys = divKeysFor(id), inPool = new Set(keys), stats = (typeof S !== 'undefined' && S.divs) || {};
+    const pri = dueKeys(k => inPool.has(k), used, 6);
+    const score = k => { const f = stats[k.slice(2)]; return f ? f.wrong * 3 + f.slow : 0; };
+    const weak = keys.filter(k => !used.has(k) && !pri.includes(k) && score(k) > 0).sort((a, b) => score(b) - score(a)).slice(0, 6 - pri.length);
+    const head = shuffle(pri.concat(weak)), rest = peek('ours', keys, 20 - head.length, new Set([...used, ...head]));
+    return keep(head.concat(rest).map((k, i) => divFromKey(k, R.gap && i % 2 === 1)));
   };
   else if (R.course === 'horspiste') build = () => horsPisteKeys(store(), isoDay(new Date())).map(hpQuestion);
   else build = () => errorsDeck();
@@ -330,7 +364,9 @@ function simulate(id, T, acc, N = 4000, seed = 7) {
 /* ---------- Ouvertures, queues, grande surprise ---------- */
 const TAIL_RUNS = ['renard1', 'renard2', 'renard3', 'slalom_bleu', 'slalom_rouge', 'slalom_noir', 'geant_bleu', 'geant_rouge', 'geant_noir'];
 const BEARS = ['ours1', 'ours2', 'ours3'];   // le Vortex : une constellation par ours battu (S.stars3), pas de queue
-const NEEDS = { renard2: 'renard1', renard3: 'renard2', slalom_rouge: 'slalom_bleu', slalom_noir: 'slalom_rouge', geant_rouge: 'geant_bleu', geant_noir: 'geant_rouge' };
+const NEEDS = { renard2: 'renard1', renard3: 'renard2', slalom_rouge: 'slalom_bleu', slalom_noir: 'slalom_rouge', geant_rouge: 'geant_bleu', geant_noir: 'geant_rouge', ours1: 'renard3', ours2: 'ours1', ours3: 'ours2' };
+const BEAR_NAME = { ours1: 'Flocon', ours2: 'Boréale', ours3: 'Polaris' };
+const CONSTELLATION = { ours1: 'la Petite Ourse', ours2: 'la Grande Ourse', ours3: 'l\'Étoile polaire' };
 function isOpen(S, id) {
   if (id === 'hors_piste') return !!S.surprise;
   const prev = NEEDS[id]; if (!prev) return true;
@@ -342,7 +378,8 @@ function lockText(S, id) {
   if (id === 'hors_piste') return 'Hors-piste : descends d\'abord les deux pistes noires avec 3 chutes au plus !';
   const prev = NEEDS[id], r = S.runs[prev];
   if (id.endsWith('_noir')) return `Piste noire : réussis la piste rouge avec 1 chute au plus pour l'ouvrir !${r && r.wins ? ` Ta meilleure piste rouge : ${r.minFalls} chute${r.minFalls > 1 ? 's' : ''}.` : ''}`;
-  if (id.startsWith('renard')) return `Bats d'abord le renard ${prev.slice(-1)} !`;
+  if (id.startsWith('renard') || prev === 'renard3') return `Bats d'abord le renard ${prev.slice(-1)} !`;
+  if (id.startsWith('ours')) return `Échappe d'abord à ${BEAR_NAME[prev]} !`;
   return 'Gagne d\'abord la piste bleue !';
 }
 
@@ -447,7 +484,8 @@ WORLDS.push(
   { id: 'foret2', season: 2, name: 'La Forêt d\'hiver', emoji: '🦊', color: '#2f9e6b', story: 'Goupil le renard poursuit Pirouette entre les sapins. Calcule vite !' },
   { id: 'echo2', season: 2, name: 'La Grotte de l\'Écho gelée', emoji: '🧊', color: '#7a5cf0', story: 'L\'écho murmure des phrases de Sans famille. Écoute bien !' },
   { id: 'jardin2', season: 2, name: 'Le Jardin sous la neige', emoji: '❄️', color: '#d9558f', story: 'Qui se cache derrière les pronoms ? Et Rémi qui raconte au « je »…' },
-  { id: 'grimoire2', season: 2, name: 'Le Grimoire d\'hiver', emoji: '📜', color: '#e07a1f', story: 'Les expressions de Rémi et les devinettes de Monsieur Chamois.' }
+  { id: 'grimoire2', season: 2, name: 'Le Grimoire d\'hiver', emoji: '📜', color: '#e07a1f', story: 'Les expressions de Rémi et les devinettes de Monsieur Chamois.' },
+  { id: 'vortex', season: 2, name: 'Le Vortex intersidéral', emoji: '🌀', color: '#3b2fb5', story: 'Un trou d\'étoiles s\'est ouvert au-dessus de la piste. Les ours polaires de la Grande Ourse y patinent… et ils ont faim de queues étoilées !' }
 );
 WORLDS.forEach(w => { w.season = w.season || 1; });
 
@@ -462,7 +500,10 @@ const RUN_GAMES = [
   { id: 'hors_piste', world: 'station', emoji: '🏔️', title: 'Hors-piste · la neige vierge', desc: 'Tes erreurs les plus coriaces. 20 portes, 3 chutes au plus !' },
   { id: 'renard1', world: 'foret2', emoji: '🦊', title: 'Course du Renard 1', desc: 'Goupil trotte. 50 pas d\'avance et il abandonne !' },
   { id: 'renard2', world: 'foret2', emoji: '🦊', title: 'Course du Renard 2', desc: 'Goupil court plus vite.' },
-  { id: 'renard3', world: 'foret2', emoji: '🦊', title: 'Course du Renard 3', desc: 'Goupil galope ! Vise moins de 5 secondes.' }
+  { id: 'renard3', world: 'foret2', emoji: '🦊', title: 'Course du Renard 3', desc: 'Goupil galope ! Vise moins de 5 secondes.' },
+  { id: 'ours1', world: 'vortex', emoji: '✨', title: 'Flocon, l\'ourson de la Petite Ourse', desc: 'Divisions par 2, 3, 4, 5 et 10. Valide avec ✓ !' },
+  { id: 'ours2', world: 'vortex', emoji: '🌌', title: 'Boréale, la Grande Ourse', desc: 'Toutes les divisions des tables de 2 à 10.' },
+  { id: 'ours3', world: 'vortex', emoji: '⭐', title: 'Polaris, le géant de l\'Étoile polaire', desc: 'Les divisions, et une fois sur deux : 7 × ? = 56.' }
 ].map(g => Object.assign(g, { season: 2, run: true }));
 
 GAMES.forEach(g => { g.season = 1; });

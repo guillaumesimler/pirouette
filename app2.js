@@ -180,6 +180,19 @@ function showRunRoute(id) {
   showRunQ();
 }
 
+/* L'ours polaire du Vortex, en SVG (l'émoji 🐻‍❄️ se coupe en deux sur les vieilles tablettes) */
+function bearSVG() {
+  return `<svg class="bear" viewBox="0 0 64 52" width="1.25em" height="1em" aria-label="ours polaire">
+    <ellipse cx="34" cy="34" rx="22" ry="14" fill="#f4f8ff" stroke="#9fb3d9" stroke-width="2"/>
+    <rect x="16" y="40" width="8" height="10" rx="4" fill="#f4f8ff" stroke="#9fb3d9" stroke-width="2"/><rect x="42" y="40" width="8" height="10" rx="4" fill="#f4f8ff" stroke="#9fb3d9" stroke-width="2"/>
+    <circle cx="50" cy="22" r="12" fill="#f4f8ff" stroke="#9fb3d9" stroke-width="2"/>
+    <circle cx="44" cy="12" r="4" fill="#f4f8ff" stroke="#9fb3d9" stroke-width="2"/><circle cx="56" cy="11" r="4" fill="#f4f8ff" stroke="#9fb3d9" stroke-width="2"/>
+    <ellipse cx="57" cy="26" rx="5" ry="4" fill="#e3ebf8"/><circle cx="60" cy="25" r="2.2" fill="#1a1a2e"/>
+    <circle cx="51" cy="19" r="1.8" fill="#1a1a2e"/><path d="M55 30 q2 2 4 0" stroke="#1a1a2e" stroke-width="1.4" fill="none"/>
+  </svg>`;
+}
+const leadText = st => st.capped && st.R.min && st.n < st.R.min ? `Avance : <b>${st.lead}</b> · La sortie du vortex s'ouvre à la question ${st.R.min} !` : `Avance : <b>${st.lead}</b> / ${st.R.finish}`;
+
 /* Hors-piste : la coureuse avance d'une porte par question, l'avalanche d'un cran par chute */
 const hpRunnerPos = st => 24 + 76 * Math.min(st.n, st.R.fixed) / st.R.fixed;   // on part à 24 % : l'avalanche se voit dès la première porte
 const hpAvalPos = st => hpRunnerPos(st) - 6 * (st.R.maxFalls + 1 - Math.min(st.falls, st.R.maxFalls + 1));
@@ -193,11 +206,12 @@ function trackHTML() {
     <div class="lead" id="gap">${hpGap(st)}</div>
   </div>`;
   const p = Math.max(0, Math.min(100, 100 * st.lead / R.finish));
+  const ours = R.course === 'ours';
   return `<div class="track ${R.course}">
-    <div class="lane"></div><div class="flag">🏁</div>
-    <div class="chaser">${R.course === 'renard' ? '🦊' : '<span class="aval">🌨️</span>'}</div>
+    ${ours ? '<div class="spiral"></div>' : ''}<div class="lane"></div><div class="flag">${ours ? '🌀' : '🏁'}</div>
+    <div class="chaser">${R.course === 'renard' ? '🦊' : ours ? bearSVG() : '<span class="aval">🌨️</span>'}</div>
     <div class="runner" id="runner" style="left:${p}%">${lanexSVG()}</div>
-    <div class="lead" id="gap">Avance : <b>${st.lead}</b> / ${R.finish}</div>
+    <div class="lead" id="gap">${leadText(st)}</div>
   </div>`;
 }
 function moveRunner() {
@@ -210,7 +224,7 @@ function moveRunner() {
     return;
   }
   el.style.left = Math.max(0, Math.min(100, 100 * st.lead / st.R.finish)) + '%';
-  document.getElementById('gap').innerHTML = `Avance : <b>${st.lead}</b> / ${st.R.finish}`;
+  document.getElementById('gap').innerHTML = leadText(st);
 }
 function floatTxt(txt, cls) {
   const el = document.getElementById('runner'); if (!el) return;
@@ -225,7 +239,7 @@ function keyboardHTML() {
 
 function runBody(q) {
   const audio = q.audio ? `<div class="audio-row"><button class="btn-audio" onclick="playWord('${q.audio}', ${JSON.stringify(q.say).replace(/"/g, '&quot;')}, false)">🔊 Écouter</button><button class="btn-audio slow" onclick="playWord('${q.audio}', ${JSON.stringify(q.say).replace(/"/g, '&quot;')}, true)">🐢 Lentement</button></div>` : '';
-  if (q.kind === 'keypad') return `<div class="chrono-q">${q.a} × ${q.b} = <span class="ans" id="ans">?</span></div>
+  if (q.kind === 'keypad') return `<div class="chrono-q">${q.show || `${q.a} × ${q.b} = <span class="ans" id="ans">?</span>`}</div>${q.confirm ? '<div class="hint">Tape ta réponse, puis ✓</div>' : ''}
     <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button class="key" onclick="runKey('${d}')">${d}</button>`).join('')}
     <button class="key alt" onclick="runKey('back')" aria-label="Effacer">⌫</button><button class="key" onclick="runKey('0')">0</button><button class="key ok" onclick="runKey('ok')" aria-label="Valider">✓</button></div>`;
   if (q.kind === 'type') return `<div class="prompt">${q.prompt}</div>${audio}
@@ -278,11 +292,9 @@ function runPick(i) {
 }
 function runKey(k) {
   if (!RUN || RUN.locked || RUN.q.kind !== 'keypad') return;
-  if (k === 'back') RUN.input = RUN.input.slice(0, -1);
-  else if (k === 'ok') { if (RUN.input) runResult(false, runDt()); return; }
-  else if (RUN.input.length < 3) RUN.input += k;
-  document.getElementById('ans').textContent = RUN.input || '?';
-  if (RUN.input === RUN.q.answer) runResult(true, runDt());
+  const r = keypadStep(RUN.q, RUN.input, k); RUN.input = r.input;
+  if (k !== 'ok') document.getElementById('ans').textContent = RUN.input || '?';
+  if (r.result != null) runResult(r.result, runDt());
 }
 function typeKey(k) {
   if (!RUN || RUN.locked || RUN.q.kind !== 'type') return;
@@ -347,8 +359,9 @@ function endRun() {
   const med = median(st.times);
   record(id, st.right, st.n, res.stars, `${won ? 'gagnée' : 'rattrapée'} · ${st.falls} chute${st.falls > 1 ? 's' : ''}${med ? ' · médiane ' + fmtS(med) : ''}`, runSec());
   const opened = OPENABLE().filter(k => !before[k] && isOpen(S, k)).map(k => game(k).title);
-  const fox = R.course === 'renard', hp = !!R.fixed;
+  const fox = R.course === 'renard', hp = !!R.fixed, bear = BEAR_NAME[id];
   const msg = hp ? (won ? `Tu as franchi les ${R.fixed} portes du Hors-piste !` : 'L\'avalanche t\'a rattrapée… Ces erreurs, tu les connais déjà un peu mieux. Pirouette remonte et réessaie !')
+    : bear ? (won ? `${bear} n'a pas pu te suivre : tu es sortie du vortex !` : `${bear} t'a rattrapée… Les ours polaires sont patients, et toi aussi : rejoue quand tu veux !`)
     : won ? (fox ? `Goupil abandonne ! Tu as ${R.finish} pas d'avance.` : 'Tu as distancé l\'avalanche !')
     : (fox ? 'Goupil t\'a rattrapée… Tu peux rejouer autant que tu veux !' : 'L\'avalanche t\'a rattrapée… Pirouette remonte et réessaie !');
   $app.innerHTML = `${header("go('#')")}
@@ -362,6 +375,8 @@ function endRun() {
     ${res.newTail ? `<p class="record">🌠 Une nouvelle queue étoilée pousse à Pirouette ! (${S.tails.length} / 9)</p>` : ''}
     ${res.ninth ? `<p class="record big">🌟 Pirouette est une Lanex aux neuf queues !</p>` : ''}
     ${res.goldTail ? `<p class="record big gold-txt">✨ Une queue d'or ! On croyait que les Lanex s'arrêtaient à neuf…</p>` : ''}
+    ${res.constellation ? `<p class="record">🌌 Tu as allumé ${CONSTELLATION[id]} dans le Terrier !</p>` : ''}
+    ${res.allStars3 ? `<p class="record big">🌀 Le Vortex t'obéit, Pirouette !</p>` : ''}
     ${hp && RUN.cured ? `<p class="shop-hint">❄️ ${RUN.cured} erreur${RUN.cured > 1 ? 's' : ''} guérie${RUN.cured > 1 ? 's' : ''} : tapée${RUN.cured > 1 ? 's' : ''} juste deux jours différents, elle${RUN.cured > 1 ? 's' : ''} quitte${RUN.cured > 1 ? 'nt' : ''} le hors-piste !</p>` : ''}
     ${opened.map(t => `<p class="shop-hint">🔓 Nouvelle piste ouverte : <b>${t}</b></p>`).join('')}
     ${id === 'slalom_rouge' || id === 'geant_rouge' ? (won && !isOpen(S, id.replace('rouge', 'noir')) ? `<p class="shop-hint">⚫ Pour ouvrir la piste noire : gagne la rouge avec <b>1 chute au plus</b>.</p>` : '') : ''}

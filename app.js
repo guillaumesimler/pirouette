@@ -382,6 +382,9 @@ function renderShop() {
   <section class="tails">${TAIL_RUNS.map(id => `<div class="tail-chip ${S.tails.includes(id) ? 'on' : ''}">${S.tails.includes(id) ? '🌠' : '☆'} ${game(id).title.replace(' · piste', ' ·')}</div>`).join('')}
     ${S.tails.length === 9 ? '<p class="tails-9">🌟 Pirouette est une Lanex aux neuf queues !</p>' : ''}</section>
   ${S.goldTail ? `<section class="tails"><div class="tail-chip on gold">✨ La queue d'or · Hors-piste, le ${new Date(S.goldTail).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</div></section>` : ''}
+  <h2 class="section-title">Les constellations du Vortex · ${S.stars3.length} / 3</h2>
+  <section class="tails">${BEARS.map(id => `<div class="tail-chip star ${S.stars3.includes(id) ? 'on' : ''}">${S.stars3.includes(id) ? '🌟' : '☆'} ${cap(CONSTELLATION[id])}</div>`).join('')}
+    ${BEARS.every(id => S.stars3.includes(id)) ? '<p class="tails-9">🌀 Le Vortex t\'obéit, Pirouette !</p>' : ''}</section>
   <section class="chest-box ${S.surprise ? 'open' : ''}">
     <div class="chest">${S.surprise ? '🎁' : '🔒'}</div>
     <div>${S.surprise ? `<b>Le coffre de Monsieur Chamois est ouvert !</b><br><button class="btn-main small" onclick="go('#surprise')">Revoir la grande surprise</button>`
@@ -521,7 +524,7 @@ function missList() {
     const [t, a, b] = k.split(':');
     const ph = t === 'p' && phraseById(a), tg = ph && ph.targets[+b];
     const label = t === 'w' ? W(a) : t === 'g' ? (S2DATA.gates.find(g => g.id === a) || {}).say : t === 'v' ? `${a} (${['je', 'tu', 'il', 'nous', 'vous', 'ils'][+b]} ${VERBS[a] ? VERBS[a].f[+b] : ''})`
-      : t === 'p' ? (tg ? tg.a : k) : t === 'f' ? k.slice(2) : t === 'd' ? k.slice(2) : k;
+      : t === 'p' ? (tg ? tg.a : k) : t === 'f' ? k.slice(2) : t === 'd' ? k.slice(2).replace('÷', ' ÷ ') : k;
     return { k, n, label, kind: { w: 'mot', g: 'porte', v: 'verbe', p: 'dictée', f: 'table', d: 'division' }[t] || t };
   });
 }

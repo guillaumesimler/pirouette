@@ -151,7 +151,13 @@ const RUNS = {
   geant_noir:   { course: 'geant',  level: 'noir',  limit: 20, start: 25, finish: 60, pace: 6,   carrot: 3, bonus: 30 },
   erreurs:      { course: 'erreurs', level: 'bleu', limit: 15, start: 25, finish: 60, pace: 6,   carrot: 1, bonus: 10 },
   // Hors-piste (spec du 15/12) : longueur fixe (fixed questions), perdue à la chute maxFalls + 1 ; pas d'avance ni de poursuivant
-  hors_piste:   { course: 'horspiste', level: 'noir', limit: 30, start: 0, finish: 20, pace: 0, carrot: 4, bonus: 40, fixed: 20, maxFalls: 3 }
+  hors_piste:   { course: 'horspiste', level: 'noir', limit: 30, start: 0, finish: 20, pace: 0, carrot: 4, bonus: 40, fixed: 20, maxFalls: 3 },
+  // Le Vortex intersidéral : divisions exactes. min = pas de victoire avant cette question (l'avance plafonne à finish) ;
+  // divisors = les diviseurs que l'ours peut demander ; gap = une question sur deux en « 7 × ? = 56 ».
+  // Les rythmes sont une première estimation : à fixer quand elle aura joué, comme les pistes.
+  ours1:        { course: 'ours', level: '1', limit: 12, start: 15, finish: 60, pace: 3, min: 15, carrot: 2, bonus: 10, divisors: [2, 3, 4, 5, 10] },
+  ours2:        { course: 'ours', level: '2', limit: 12, start: 15, finish: 60, pace: 4, min: 15, carrot: 3, bonus: 20, divisors: [2, 3, 4, 5, 6, 7, 8, 9, 10] },
+  ours3:        { course: 'ours', level: '3', limit: 12, start: 15, finish: 60, pace: 5, min: 15, carrot: 4, bonus: 30, divisors: [2, 3, 4, 5, 6, 7, 8, 9, 10], gap: true }
 };
 
 /* Bonus de victoire payé à la première victoire du jour seulement (les carottes par bonne réponse, toujours) */
