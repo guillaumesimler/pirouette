@@ -9,14 +9,18 @@ const DEFAULT = {
   name: 'Elena', carrots: 5, owned: [], eq: {}, best: {}, plays: {}, last: {}, words: {}, facts: {}, history: [], day: 1, sound: true, seenIntro: false,
   // saison 2 : champs ajoutés avec une valeur par défaut, rien n'est renommé
   lanex: false, runs: {}, tails: [], clean: {}, surprise: null, runLog: [], miss: {}, email: '', s2day: 'lun',
-  bags: {}, due: {}, recent: []   // tirage sans répétition des courses (voir « Tirage » plus bas)
+  bags: {}, due: {}, recent: [],   // tirage sans répétition des courses (voir « Tirage » plus bas)
+  // hors-piste et vortex (spec du 15/12)
+  hpOk: {}, goldTail: null, openRun: null, divs: {}, stars3: [], seenVortex: false
 };
 function migrate(saved) {
   const S = Object.assign(JSON.parse(JSON.stringify(DEFAULT)), saved || {});
-  for (const k of ['runs', 'clean', 'miss', 'bags', 'due', 'words', 'facts', 'best', 'plays', 'last', 'eq']) if (!S[k] || typeof S[k] !== 'object') S[k] = {};
-  for (const k of ['tails', 'runLog', 'history', 'owned', 'recent']) if (!Array.isArray(S[k])) S[k] = [];
+  for (const k of ['runs', 'clean', 'miss', 'bags', 'due', 'words', 'facts', 'best', 'plays', 'last', 'eq', 'hpOk', 'divs']) if (!S[k] || typeof S[k] !== 'object') S[k] = {};
+  for (const k of ['tails', 'runLog', 'history', 'owned', 'recent', 'stars3']) if (!Array.isArray(S[k])) S[k] = [];
   return S;
 }
+/* Le jour local d'une date, « 2026-12-17 » */
+const isoDay = d => { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /* ---------- Les mots (saison 1 + Textes 5 et 6) ---------- */
 const ALL_WORDS = AUDIO_DATA.dictee.concat(S2DATA.words);
@@ -185,10 +189,12 @@ function makeDeck(id) {
     for (let i = 0; i < 20 && (sents.length || pq.length); i++) mixed.push(i % 2 === 0 && sents.length ? sents.shift() : pq.length ? pq.shift() : sents.shift());
     return keep(upFront(pri.map(vq), mixed));
   };
+  else if (R.course === 'horspiste') build = () => horsPisteKeys(store(), isoDay(new Date())).map(hpQuestion);
   else build = () => errorsDeck();
   const deck = { queue: build(), build };
   deck.next = () => { if (!deck.queue.length) deck.queue = deck.build(); return deck.queue.shift(); };
   deck.again = q => deck.queue.splice(Math.min(3, deck.queue.length), 0, Object.assign({}, q, { again: true, options: q.options && !q.order ? shuffle(q.options) : q.options }));
+  if (R.fixed) deck.again = () => {};   // hors-piste : une question ratée ne revient pas dans la même descente
   return deck;
 }
 
@@ -199,7 +205,8 @@ function questionFromKey(k, level = 'bleu') {
   if (t === 'w') { const w = wordById(a); return w && wordQ(w, level); }
   if (t === 'g') { const x = S2DATA.gates.find(g => g.id === a); return x && gateQ(x, level); }
   if (t === 'v') return VERBS[a] && verbQ(a, +b, level);
-  return null;
+  if (t === 'p') { const x = phraseById(a); return x && x.targets[+b] ? phraseTargetQ(x, +b, level === 'type' ? 'type' : 'bleu') : null; }
+  return null;   // f: (tables) et d: (divisions) ne vont pas sur la piste des erreurs
 }
 function errorsDeck() {
   const qs = shuffle(missedKeys().map(k => questionFromKey(k)).filter(Boolean));
@@ -208,20 +215,98 @@ function errorsDeck() {
   return qs.concat(shuffle(ALL_WORDS.filter(w => w.s === 1)).slice(0, 8 - qs.length).map(w => wordQ(w, 'bleu')));
 }
 
+/* ---------- Une cible de dictée de phrase, seule : la phrase avec ce mot en blanc ---------- */
+function phraseById(id) { return S2DATA.phrases.find(p => p.id === id); }
+/* Ce qui est avant et après la cible i, les autres cibles remplies : avant + cible + après = la phrase lue */
+function phraseBlank(x, i) {
+  const fill = s => s.replace(/\{(\d+)\}/g, (_, j) => x.targets[+j].a), [before, after] = x.text.split(`{${i}}`);
+  return { before: fill(before), after: fill(after) };
+}
+function phraseTargetQ(x, i, level) {
+  const t = x.targets[i], b = phraseBlank(x, i);
+  const sentence = `<div class="sentence">${b.before}<span class="blank">▢</span>${b.after}</div>`;
+  const base = { key: `p:${x.id}:${i}`, audio: x.id, say: x.say, explain: `<b>${t.a}</b> — ${t.e}`, right: t.a };
+  if (level === 'type') return Object.assign(base, { kind: 'type', prompt: `${sentence}Écoute la phrase, puis écris le mot qui manque.`, pre: '', answer: t.a });
+  return Object.assign(mc(`${sentence}Écoute la phrase. Quel mot manque ?`, t.a, t.o), base, { kind: 'choice' });
+}
+
+/* ---------- Le Hors-piste : ses erreurs, à taper, 20 portes ----------
+   Une erreur est guérie quand elle a été tapée juste au hors-piste deux jours différents
+   (S.hpOk[clé] = liste des jours) ; un nouveau raté, dans n'importe quel jeu, efface ses jours. */
+const HP_N = 20;
+const hpCured = (S, k) => ((S.hpOk || {})[k] || []).length >= 2;
+/* Un raté, dans n'importe quel jeu */
+function noteMiss(S, k) { S.miss[k] = (S.miss[k] || 0) + 1; clearCure(S, k); }
+function clearCure(S, k) { if (S.hpOk) delete S.hpOk[k]; }
+/* Tapée juste au hors-piste ce jour-là ; renvoie true si l'erreur vient d'être guérie */
+function hpRight(S, k, day) {
+  const d = S.hpOk[k] = S.hpOk[k] || [], before = d.length;
+  if (!d.includes(day)) d.push(day);
+  const cured = before < 2 && d.length >= 2;
+  if (cured && S.miss[k]) S.miss[k] = 0;
+  return cured;
+}
+function hpQuestion(k) {
+  const [t, a, b] = k.split(':');
+  if (t === 'w') { const w = wordById(a); return w ? wordQ(w, 'noir') : null; }
+  if (t === 'g') { const x = S2DATA.gates.find(g => g.id === a); return x ? gateQ(x, 'type') : null; }
+  if (t === 'v') return VERBS[a] && VERBS[a].f[+b] ? verbQ(a, +b, 'type') : null;
+  if (t === 'p') { const x = phraseById(a); return x && x.targets[+b] ? phraseTargetQ(x, +b, 'type') : null; }
+  return null;
+}
+const hpValid = k => { const [t, a, b] = k.split(':'); return t === 'w' ? !!wordById(a) : t === 'g' ? !!S2DATA.gates.find(g => g.id === a) : t === 'v' ? !!(VERBS[a] && VERBS[a].f[+b]) : t === 'p' ? !!(phraseById(a) && phraseById(a).targets[+b]) : false; };
+/* Ses erreurs encore à guérir, avec le nombre de ratés de chacune */
+function hpPool(S) {
+  const n = {};
+  for (const [k, c] of Object.entries(S.miss || {})) if (c > 0 && hpValid(k)) n[k] = c;
+  for (const [id, x] of Object.entries(S.words || {})) { const k = 'w:' + id; if (x.wrong > 0 && !n[k] && hpValid(k)) n[k] = x.wrong; }
+  for (const k in n) if (hpCured(S, k)) delete n[k];
+  return n;
+}
+/* Les 20 portes : ses erreurs pas encore tapées juste aujourd'hui (les plus ratées d'abord), puis
+   celles déjà tapées juste aujourd'hui, puis des mots ★★★, ★★ et des formes de verbes (jamais vus d'abord) */
+function horsPisteKeys(S, today) {
+  const pool = hpPool(S), okToday = k => ((S.hpOk || {})[k] || []).includes(today);
+  const byCount = ks => shuffle(ks).sort((a, b) => pool[b] - pool[a]);
+  const out = byCount(Object.keys(pool).filter(k => !okToday(k))).concat(byCount(Object.keys(pool).filter(okToday))).slice(0, HP_N);
+  if (out.length < HP_N) {
+    const have = new Set(out), seen = id => ((S.words || {})[id] || {}).seen > 0, rec = new Set(S.recent || []);
+    const neverFirst = (ks, was) => { const s = shuffle(ks); return s.filter(k => !was(k)).concat(s.filter(was)); };
+    const words = st => neverFirst(ALL_WORDS.filter(w => w.s === st).map(w => 'w:' + w.id), k => seen(k.slice(2)));
+    const vkeys = []; ALL_VERBS.forEach(v => { for (let p = 0; p < 6; p++) vkeys.push(`v:${v}:${p}`); });
+    for (const k of [...words(3), ...words(2), ...neverFirst(vkeys, k => rec.has(k))]) {
+      if (out.length >= HP_N) break;
+      if (!have.has(k) && !hpCured(S, k)) { out.push(k); have.add(k); }
+    }
+  }
+  return shuffle(out);
+}
+
 /* ---------- Le moteur d'une course ---------- */
 function runInit(id) { const R = RUNS[id]; return { id, R, lead: R.start, maxLead: R.start, falls: 0, right: 0, answered: 0, times: [], missed: [], over: null, n: 0 }; }
 /* Elle répond : juste = elle avance des secondes entières restantes ; faux ou temps écoulé = chute, -5 */
 function runAnswer(st, ok, t) {
+  const R = st.R;
   st.n++;
   if (t != null) { st.answered++; st.times.push(t); }
-  if (ok) { st.right++; st.lead += Math.max(0, Math.floor(st.R.limit - t)); }
+  if (R.fixed) {   // hors-piste : longueur fixe, pas d'avance ; perdue à la chute maxFalls + 1
+    if (ok) st.right++; else st.falls++;
+    st.over = st.falls > R.maxFalls ? 'lost' : st.n >= R.fixed ? 'won' : null;
+    return;
+  }
+  if (ok) { st.right++; st.lead += Math.max(0, Math.floor(R.limit - t)); }
   else { st.falls++; st.lead -= 5; }
+  // longueur minimale (champ min) : avant la question min, l'avance plafonne à l'arrivée et on ne gagne pas
+  const early = R.min && st.n < R.min;
+  st.capped = !!early && st.lead >= R.finish;
+  if (early) st.lead = Math.min(st.lead, R.finish);
   st.maxLead = Math.max(st.maxLead, st.lead);
-  if (st.lead >= st.R.finish) st.over = 'won'; else if (st.lead <= 0) st.over = 'lost';
+  if (st.lead >= R.finish && !early) st.over = 'won'; else if (st.lead <= 0) st.over = 'lost';
 }
 /* Après chaque question, le poursuivant avance de son allure */
-function runChase(st) { if (st.over) return; st.lead -= st.R.pace; if (st.lead <= 0) st.over = 'lost'; }
-const runStars = st => st.over === 'won' ? (st.falls <= 2 ? 3 : 2) : st.maxLead >= st.R.finish / 2 ? 1 : 0;
+function runChase(st) { if (st.over || st.R.fixed) return; st.lead -= st.R.pace; if (st.lead <= 0) st.over = 'lost'; }
+const runStars = st => st.R.fixed ? (st.over === 'won' ? (st.falls <= 1 ? 3 : 2) : st.right >= 10 ? 1 : 0)
+  : st.over === 'won' ? (st.falls <= 2 ? 3 : 2) : st.maxLead >= st.R.finish / 2 ? 1 : 0;
 const median = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 /* Simulation : temps de réponse log-normal autour du temps typique (dispersion 0,34) */
@@ -244,13 +329,17 @@ function simulate(id, T, acc, N = 4000, seed = 7) {
 
 /* ---------- Ouvertures, queues, grande surprise ---------- */
 const TAIL_RUNS = ['renard1', 'renard2', 'renard3', 'slalom_bleu', 'slalom_rouge', 'slalom_noir', 'geant_bleu', 'geant_rouge', 'geant_noir'];
+const BEARS = ['ours1', 'ours2', 'ours3'];   // le Vortex : une constellation par ours battu (S.stars3), pas de queue
 const NEEDS = { renard2: 'renard1', renard3: 'renard2', slalom_rouge: 'slalom_bleu', slalom_noir: 'slalom_rouge', geant_rouge: 'geant_bleu', geant_noir: 'geant_rouge' };
 function isOpen(S, id) {
+  if (id === 'hors_piste') return !!S.surprise;
   const prev = NEEDS[id]; if (!prev) return true;
   const r = S.runs[prev]; if (!r || !r.wins) return false;
   return id.endsWith('_noir') ? r.minFalls <= 1 : true;
 }
+const OPENABLE = () => Object.keys(NEEDS).concat('hors_piste');
 function lockText(S, id) {
+  if (id === 'hors_piste') return 'Hors-piste : descends d\'abord les deux pistes noires avec 3 chutes au plus !';
   const prev = NEEDS[id], r = S.runs[prev];
   if (id.endsWith('_noir')) return `Piste noire : réussis la piste rouge avec 1 chute au plus pour l'ouvrir !${r && r.wins ? ` Ta meilleure piste rouge : ${r.minFalls} chute${r.minFalls > 1 ? 's' : ''}.` : ''}`;
   if (id.startsWith('renard')) return `Bats d'abord le renard ${prev.slice(-1)} !`;
@@ -261,18 +350,63 @@ function lockText(S, id) {
 function recordRun(S, st, now = new Date()) {
   const r = S.runs[st.id] || { plays: 0, wins: 0, minFalls: null };
   r.plays++;
-  const out = { stars: runStars(st), newTail: false, ninth: false, surprise: false };
+  const out = { stars: runStars(st), newTail: false, ninth: false, surprise: false, goldTail: false, constellation: false, allStars3: false };
+  S.openRun = null;
   if (st.over === 'won') {
     r.wins++; r.minFalls = r.minFalls == null ? st.falls : Math.min(r.minFalls, st.falls);
     if (TAIL_RUNS.includes(st.id) && !S.tails.includes(st.id)) { S.tails.push(st.id); out.newTail = true; out.ninth = S.tails.length === 9; }
     if (st.id.endsWith('_noir') && st.falls <= 3) S.clean[st.id] = true;
     if (!S.surprise && S.clean.slalom_noir && S.clean.geant_noir) { S.surprise = now.toISOString(); out.surprise = true; }
+    // la queue d'or : à part, jamais dans S.tails (les « / 9 » en dépendent)
+    if (st.id === 'hors_piste' && !S.goldTail) { S.goldTail = now.toISOString(); out.goldTail = true; }
+    if (BEARS.includes(st.id) && !S.stars3.includes(st.id)) { S.stars3.push(st.id); out.constellation = true; out.allStars3 = BEARS.every(b => S.stars3.includes(b)); }
   }
   S.runs[st.id] = r;
   const med = median(st.times);
   S.runLog.push({ d: now.toISOString(), id: st.id, won: st.over === 'won', falls: st.falls, med: med && Math.round(med * 10) / 10, acc: st.n ? Math.round(100 * st.right / st.n) : 0, n: st.n, miss: st.missed.slice(0, 30) });
   if (S.runLog.length > 300) S.runLog = S.runLog.slice(-300);
   return out;
+}
+
+/* Statistiques d'une réponse de course : mots (S.words), tables (S.facts, clés f: seulement),
+   divisions (S.divs, clés d:, jamais dans S.facts) */
+function noteStats(S, q, ok, t, limit) {
+  if (q.wordId) { const x = S.words[q.wordId] || { seen: 0, wrong: 0 }; x.seen++; if (!ok) x.wrong++; S.words[q.wordId] = x; }
+  if (q.kind !== 'keypad') return;
+  const box = q.key.startsWith('f:') ? S.facts : q.key.startsWith('d:') ? (S.divs = S.divs || {}) : null;
+  if (!box) return;
+  const k = q.key.slice(2), f = box[k] || { n: 0, wrong: 0, slow: 0, t: 0 };
+  f.n++; f.t += t || limit; if (!ok) f.wrong++; else if (t >= 5) f.slow++;
+  box[k] = f;
+}
+
+/* Bonus de victoire : pour les courses de BONUS_ONCE_A_DAY, seulement la première victoire du jour.
+   À appeler avant recordRun. */
+function winBonus(S, id, now = new Date()) {
+  const R = RUNS[id];
+  if (!BONUS_ONCE_A_DAY.includes(id)) return R.bonus;
+  const day = isoDay(now);
+  return S.runLog.some(x => x.id === id && x.won && isoDay(x.d) === day) ? 0 : R.bonus;
+}
+
+/* Courses laissées en route : la course en cours est gardée dans S.openRun après chaque réponse ;
+   si on la retrouve (on quitte, on lance une autre course, on recharge la page), elle est notée
+   « abandonnée » : comptée dans les parties et la justesse, jamais comme victoire ni défaite, sans étoile. */
+function saveOpenRun(S, st, start, now = Date.now()) {
+  S.openRun = st.over ? null : { d: new Date(start).toISOString(), id: st.id, n: st.n, right: st.right, falls: st.falls, times: st.times.slice(), missed: st.missed.slice(0, 30), sec: Math.round((now - start) / 1000) };
+}
+const quitNote = o => `abandonnée · ${o.n} question${o.n > 1 ? 's' : ''} · ${o.falls} chute${o.falls > 1 ? 's' : ''}`;
+function closeOpenRun(S) {
+  const o = S.openRun; S.openRun = null;
+  if (!o || !o.n || !RUNS[o.id]) return false;
+  const med = median(o.times || []);
+  S.runLog.push({ d: o.d, id: o.id, won: false, quit: true, falls: o.falls, med: med && Math.round(med * 10) / 10, acc: Math.round(100 * o.right / o.n), n: o.n, miss: o.missed || [] });
+  if (S.runLog.length > 300) S.runLog = S.runLog.slice(-300);
+  const r = S.runs[o.id] || { plays: 0, wins: 0, minFalls: null }; r.plays++; S.runs[o.id] = r;
+  S.plays[o.id] = (S.plays[o.id] || 0) + 1;
+  S.history.push({ d: o.d, g: o.id, s: o.right, n: o.n, st: 0, sec: o.sec || 0, note: quitNote(o), quit: true });
+  if (S.history.length > 300) S.history = S.history.slice(-300);
+  return true;
 }
 
 /* Calibrage : temps médian et justesse par course et par piste, et chance de gagner la noire */
@@ -283,7 +417,7 @@ function calibration(S) {
     const rows = levels.map(id => {
       const logs = S.runLog.filter(x => x.id === id);
       const med = median(logs.filter(x => x.med != null).map(x => x.med)), acc = logs.length ? Math.round(logs.reduce((s, x) => s + x.acc, 0) / logs.length) : null;
-      return { id, runs: logs.length, wins: logs.filter(x => x.won).length, med, acc };
+      return { id, runs: logs.filter(x => !x.quit).length, wins: logs.filter(x => x.won).length, med, acc };   // une course abandonnée compte dans la justesse, pas comme partie gagnée ou perdue
     });
     const last = levels[2], src = rows[2].runs ? rows[2] : rows[1];
     const p = src.med && src.acc != null ? simulate(last, src.med * (src === rows[2] ? 1 : 1.3), src.acc / 100, 1500) : null;
@@ -295,7 +429,7 @@ function calibration(S) {
 /* ---------- Dictées de phrases ---------- */
 function phraseQ(x) {
   return {
-    type: 'phrase', key: 'p:' + x.id, audio: x.id, say: x.say, weight: x.targets.length,
+    type: 'phrase', key: 'p:' + x.id, pid: x.id, audio: x.id, say: x.say, weight: x.targets.length,
     text: x.text, targets: x.targets.map(t => ({ a: t.a, e: t.e, options: shuffle([t.a, ...t.o]) })),
     prompt: 'Écoute la phrase, puis choisis la bonne orthographe de chaque mot en couleur.'
   };
@@ -325,6 +459,7 @@ const RUN_GAMES = [
   { id: 'geant_rouge', world: 'station', emoji: '🔴', title: 'Géant des Verbes · piste rouge', desc: '12 verbes, des formes qui se ressemblent.' },
   { id: 'geant_noir', world: 'station', emoji: '⚫', title: 'Géant des Verbes · piste noire', desc: 'Écris la forme du verbe.' },
   { id: 'erreurs', world: 'station', emoji: '🎯', title: 'La piste des erreurs', desc: 'Seulement les mots, portes et verbes que tu as ratés.' },
+  { id: 'hors_piste', world: 'station', emoji: '🏔️', title: 'Hors-piste · la neige vierge', desc: 'Tes erreurs les plus coriaces. 20 portes, 3 chutes au plus !' },
   { id: 'renard1', world: 'foret2', emoji: '🦊', title: 'Course du Renard 1', desc: 'Goupil trotte. 50 pas d\'avance et il abandonne !' },
   { id: 'renard2', world: 'foret2', emoji: '🦊', title: 'Course du Renard 2', desc: 'Goupil court plus vite.' },
   { id: 'renard3', world: 'foret2', emoji: '🦊', title: 'Course du Renard 3', desc: 'Goupil galope ! Vise moins de 5 secondes.' }

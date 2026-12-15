@@ -149,8 +149,13 @@ const RUNS = {
   geant_bleu:   { course: 'geant',  level: 'bleu',  limit: 15, start: 25, finish: 60, pace: 6,   carrot: 1, bonus: 10 },
   geant_rouge:  { course: 'geant',  level: 'rouge', limit: 15, start: 25, finish: 60, pace: 4,   carrot: 2, bonus: 20 },
   geant_noir:   { course: 'geant',  level: 'noir',  limit: 20, start: 25, finish: 60, pace: 6,   carrot: 3, bonus: 30 },
-  erreurs:      { course: 'erreurs', level: 'bleu', limit: 15, start: 25, finish: 60, pace: 6,   carrot: 1, bonus: 10 }
+  erreurs:      { course: 'erreurs', level: 'bleu', limit: 15, start: 25, finish: 60, pace: 6,   carrot: 1, bonus: 10 },
+  // Hors-piste (spec du 15/12) : longueur fixe (fixed questions), perdue à la chute maxFalls + 1 ; pas d'avance ni de poursuivant
+  hors_piste:   { course: 'horspiste', level: 'noir', limit: 30, start: 0, finish: 20, pace: 0, carrot: 4, bonus: 40, fixed: 20, maxFalls: 3 }
 };
+
+/* Bonus de victoire payé à la première victoire du jour seulement (les carottes par bonne réponse, toujours) */
+const BONUS_ONCE_A_DAY = ['ours1', 'ours2', 'ours3', 'hors_piste'];
 
 /* Le Géant des Verbes : les 12 verbes au présent (je, tu, il, nous, vous, ils)
    et, pour chaque personne, 3 formes fausses proches. */

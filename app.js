@@ -128,7 +128,12 @@ function toggleSound() { S.sound = !S.sound; save(); route(); }
 /* ---------- Accueil ---------- */
 let dayAuto = false;
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const done = id => { const g = game(id); return g.run ? !!(S.runs[id] && S.runs[id].wins) : (S.best[id] || 0) >= 1; };
+const done = id => {
+  const g = game(id);
+  // hors-piste : une erreur ne guérit qu'un deuxième jour, donc ✅ = joué aujourd'hui avec au moins 1 étoile
+  if (id === 'hors_piste') return S.history.some(h => h.g === id && h.st >= 1 && isoDay(h.d) === todayISO());
+  return g.run ? !!(S.runs[id] && S.runs[id].wins) : (S.best[id] || 0) >= 1;
+};
 
 function worldButtons(season) {
   return WORLDS.filter(w => w.season === season).map(w => {
@@ -256,7 +261,7 @@ function answer(i) {
   btns.forEach(b => b.disabled = true);
   if (q.wordId && !G.retry) {
     const st = S.words[q.wordId] || { seen: 0, wrong: 0 };
-    st.seen++; if (!ok) st.wrong++;
+    st.seen++; if (!ok) { st.wrong++; clearCure(S, 'w:' + q.wordId); }   // un nouveau raté efface ses jours de hors-piste
     S.words[q.wordId] = st;
   }
   const lbl = (q.labels && q.labels[q.answer]) || q.answer;
@@ -376,6 +381,7 @@ function renderShop() {
   <h2 class="section-title">Mes queues étoilées · ${S.tails.length} / 9</h2>
   <section class="tails">${TAIL_RUNS.map(id => `<div class="tail-chip ${S.tails.includes(id) ? 'on' : ''}">${S.tails.includes(id) ? '🌠' : '☆'} ${game(id).title.replace(' · piste', ' ·')}</div>`).join('')}
     ${S.tails.length === 9 ? '<p class="tails-9">🌟 Pirouette est une Lanex aux neuf queues !</p>' : ''}</section>
+  ${S.goldTail ? `<section class="tails"><div class="tail-chip on gold">✨ La queue d'or · Hors-piste, le ${new Date(S.goldTail).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</div></section>` : ''}
   <section class="chest-box ${S.surprise ? 'open' : ''}">
     <div class="chest">${S.surprise ? '🎁' : '🔒'}</div>
     <div>${S.surprise ? `<b>Le coffre de Monsieur Chamois est ouvert !</b><br><button class="btn-main small" onclick="go('#surprise')">Revoir la grande surprise</button>`
@@ -513,8 +519,10 @@ function calibLine(c) {
 function missList() {
   return Object.entries(S.miss).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([k, n]) => {
     const [t, a, b] = k.split(':');
-    const label = t === 'w' ? W(a) : t === 'g' ? (S2DATA.gates.find(g => g.id === a) || {}).say : t === 'v' ? `${a} (${['je', 'tu', 'il', 'nous', 'vous', 'ils'][+b]} ${VERBS[a] ? VERBS[a].f[+b] : ''})` : k;
-    return { k, n, label, kind: t === 'w' ? 'mot' : t === 'g' ? 'porte' : 'verbe' };
+    const ph = t === 'p' && phraseById(a), tg = ph && ph.targets[+b];
+    const label = t === 'w' ? W(a) : t === 'g' ? (S2DATA.gates.find(g => g.id === a) || {}).say : t === 'v' ? `${a} (${['je', 'tu', 'il', 'nous', 'vous', 'ils'][+b]} ${VERBS[a] ? VERBS[a].f[+b] : ''})`
+      : t === 'p' ? (tg ? tg.a : k) : t === 'f' ? k.slice(2) : t === 'd' ? k.slice(2) : k;
+    return { k, n, label, kind: { w: 'mot', g: 'porte', v: 'verbe', p: 'dictée', f: 'table', d: 'division' }[t] || t };
   });
 }
 const starTxt = n => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -577,7 +585,7 @@ function renderParents() {
     <div class="surprise-line">🎁 ${S.surprise ? `<b>Grande surprise débloquée le ${new Date(S.surprise).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })}</b>` : `Grande surprise pas encore débloquée (slalom noir ${S.clean.slalom_noir ? '✅' : '⬜'}, géant noir ${S.clean.geant_noir ? '✅' : '⬜'}, avec 3 chutes au plus)`} · 🌠 ${S.tails.length}/9 queues</div>
     <h2>Courses de la saison 2</h2>
     ${S.runLog.length ? `<table class="ptable"><tr><th>Quand</th><th>Course</th><th>Résultat</th><th>Chutes</th><th>Médiane</th><th>Justes</th><th>Ratés</th></tr>
-      ${S.runLog.slice().reverse().slice(0, 60).map(r => `<tr><td>${dayKey(r.d).split(' ').slice(0, 2).join(' ')} ${hm(r.d)}</td><td>${game(r.id).emoji} ${game(r.id).title}</td><td>${r.won ? '🏁 gagnée' : 'rattrapée'}</td><td>${r.falls}</td><td>${r.med != null ? fmtS(r.med) : '–'}</td><td>${r.acc} %</td><td class="small">${r.miss.join(', ')}</td></tr>`).join('')}</table>` : '<p>Aucune course pour l\'instant.</p>'}
+      ${S.runLog.slice().reverse().slice(0, 60).map(r => `<tr><td>${dayKey(r.d).split(' ').slice(0, 2).join(' ')} ${hm(r.d)}</td><td>${game(r.id).emoji} ${game(r.id).title}</td><td>${r.quit ? 'abandonnée' : r.won ? '🏁 gagnée' : 'rattrapée'}</td><td>${r.falls}</td><td>${r.med != null ? fmtS(r.med) : '–'}</td><td>${r.acc} %</td><td class="small">${r.miss.join(', ')}</td></tr>`).join('')}</table>` : '<p>Aucune course pour l\'instant.</p>'}
     <h2>Calibrage</h2>
     <ul class="wlist">${calibration(S).map(c => `<li>${calibLine(c)}</li>`).join('')}</ul>
     <p class="small">Les valeurs des pistes (table RUNS de data2.js) sont fixées avant le lundi et ne changent pas pendant la semaine. La chance de gagner est simulée avec son temps médian et sa justesse ; sans piste noire jouée, elle part de la piste rouge, avec un temps × 1,3 pour taper.</p>

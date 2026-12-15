@@ -76,7 +76,7 @@
     //     Rien deux fois dans une course (hors question ratée reposée), rien de la course d'avant
     //     sauf ce qui a été raté, et les ratées reviennent dans la course suivante (au moins 99 %).
     const repeats = [];
-    for (const g of GAMES.filter(g => g.run && g.id !== 'erreurs')) {
+    for (const g of GAMES.filter(g => g.run && g.id !== 'erreurs' && g.id !== 'hors_piste')) {
       let within = 0, fromPrev = 0, back = 0, missN = 0;
       for (let trial = 0; trial < 30; trial++) {
         MEM.bags = {}; MEM.due = {}; MEM.recent = [];
@@ -189,6 +189,113 @@
     GAMES.forEach(g => { if (!WORLDS.find(w => w.id === g.world)) bad(g.id, 'monde inconnu ' + g.world); if (g.run && !RUNS[g.id]) bad(g.id, 'pas de ligne dans RUNS'); });
     Object.entries(MISSIONS).forEach(([d, l]) => l.forEach(id => { if (!gids.includes(id)) bad('MISSIONS ' + d, 'jeu inconnu ' + id); }));
     S2_DAYS.forEach(d => d.games.forEach(id => { if (!gids.includes(id)) bad('mission ' + d.id, 'jeu inconnu ' + id); }));
+
+    // 13. Hors-piste (spec du 15/12, § 2)
+    const DAY1 = '2026-12-17', DAY2 = '2026-12-18', hpRuns = [];
+    {
+      const errs = ALL_WORDS.slice(0, 30).map(w => 'w:' + w.id), H = migrate({});
+      errs.forEach((k, i) => { H.miss[k] = 1 + i % 3; });
+      for (let r = 0; r < 50; r++) {
+        const ks = horsPisteKeys(H, DAY1), qs = ks.map(hpQuestion);
+        if (ks.length !== 20) bad('hors-piste', `${ks.length} questions au lieu de 20`);
+        if (new Set(ks).size !== ks.length) bad('hors-piste', 'une question deux fois');
+        if (!ks.every(k => errs.includes(k))) bad('hors-piste', 'avec 30 erreurs, une question ne vient pas de ses erreurs');
+        if (!qs.every(q => q && q.kind === 'type' && q.answer && q.answer.trim())) bad('hors-piste', 'une question n\'est pas à taper');
+      }
+      // les plus ratées d'abord : les 10 erreurs ratées 3 fois sont toujours dans les 20
+      const top = errs.filter((k, i) => i % 3 === 2);
+      if (!top.every(k => horsPisteKeys(H, DAY1).includes(k))) bad('hors-piste', 'les erreurs les plus ratées ne passent pas en premier');
+      hpRuns.push(['30 erreurs', '20 / 20 tirées des erreurs']);
+    }
+    {
+      const H = migrate({}), ph = S2DATA.phrases[0];
+      const errs = ['w:' + ALL_WORDS.find(w => w.s === 1).id, 'g:' + S2DATA.gates[0].id, `p:${ph.id}:1`];
+      errs.forEach(k => { H.miss[k] = 1; });
+      const s3 = ALL_WORDS.filter(w => w.s === 3).length;
+      for (let r = 0; r < 50; r++) {
+        const ks = horsPisteKeys(H, DAY1);
+        if (ks.length !== 20 || new Set(ks).size !== 20) bad('hors-piste', 'avec 3 erreurs, il faut 20 questions différentes');
+        if (!errs.every(k => ks.includes(k))) bad('hors-piste', 'avec 3 erreurs, elles ne sont pas toutes dedans');
+        const fill = ks.filter(k => !errs.includes(k));
+        if (s3 >= 17 && !fill.every(k => k.startsWith('w:') && wordById(k.slice(2)).s === 3)) bad('hors-piste', 'le complément ne commence pas par les mots ★★★');
+        if (!ks.map(hpQuestion).every(q => q && q.kind === 'type')) bad('hors-piste', 'une question n\'est pas à taper');
+      }
+      // rien du tout : 20 questions quand même
+      if (horsPisteKeys(migrate({}), DAY1).length !== 20) bad('hors-piste', 'sans erreur, il faut quand même 20 questions');
+      hpRuns.push(['3 erreurs', 'les 3 dedans, complété par des mots ★★★']);
+    }
+    {
+      // gagnée à 3 chutes, perdue à la 4e, même à la 20e question ; étoiles
+      const play = seq => { const st = runInit('hors_piste'); for (const ok of seq) { if (st.over) break; runAnswer(st, ok, ok ? 6 : null); runChase(st); } return st; };
+      const seq = (n, falls, at = 0) => Array.from({ length: n }, (_, i) => !(i >= at && i < at + falls));
+      const w3 = play(seq(25, 3)), l4 = play(seq(25, 4)), l20 = play(seq(20, 4, 16)), w0 = play(seq(20, 0)), w1 = play(seq(20, 1)), w2 = play(seq(20, 2));
+      if (w3.over !== 'won' || w3.n !== 20) bad('hors-piste', `3 chutes : ${w3.over} à la question ${w3.n}`);
+      if (l4.over !== 'lost' || l4.n !== 4) bad('hors-piste', `4 chutes d'affilée : ${l4.over} à la question ${l4.n}`);
+      if (l20.over !== 'lost' || l20.n !== 20) bad('hors-piste', 'la 4e chute à la 20e question doit faire perdre');
+      if (runStars(w0) !== 3 || runStars(w1) !== 3 || runStars(w2) !== 2 || runStars(w3) !== 2) bad('hors-piste', 'étoiles de la victoire');
+      if (runStars(l20) !== 1 || runStars(l4) !== 0) bad('hors-piste', 'étoiles de la défaite');
+      if (makeDeck('hors_piste').again({ key: 'x' }) !== undefined || makeDeck('hors_piste').queue.length !== 20) bad('hors-piste', 'une question ratée ne doit pas revenir');
+      hpRuns.push(['Règles', '20 questions, gagnée à 3 chutes, perdue à la 4e']);
+    }
+    {
+      // guérison : deux bonnes le même jour ne suffisent pas, deux jours oui ; un nouveau raté la ramène
+      const H = migrate({}), k = 'w:' + ALL_WORDS[5].id;
+      H.miss[k] = 2; H.words[ALL_WORDS[5].id] = { seen: 4, wrong: 2 };
+      hpRight(H, k, DAY1); hpRight(H, k, DAY1);
+      if (!hpPool(H)[k]) bad('hors-piste', 'tapée juste deux fois le même jour : elle doit rester');
+      if (!horsPisteKeys(H, DAY1).includes(k)) bad('hors-piste', 'déjà tapée juste aujourd\'hui : elle doit rester dans le tirage');
+      const cured = hpRight(H, k, DAY2);
+      if (!cured || hpPool(H)[k] || H.miss[k] !== 0) bad('hors-piste', 'tapée juste deux jours différents : elle doit partir');
+      if (horsPisteKeys(H, DAY2).includes(k)) bad('hors-piste', 'une erreur guérie revient (S.words.wrong reste > 0, elle doit rester dehors)');
+      noteMiss(H, k);
+      if (!hpPool(H)[k] || H.hpOk[k]) bad('hors-piste', 'un nouveau raté doit la ramener et effacer ses jours');
+      hpRuns.push(['Guérison', 'deux jours différents ; un raté la ramène']);
+    }
+    {
+      // ouverture, queue d'or (jamais dans S.tails), bonus une fois par jour
+      const H = migrate({});
+      if (isOpen(H, 'hors_piste')) bad('hors-piste', 'ouvert sans la grande surprise');
+      H.surprise = '2026-12-17T10:00:00Z';
+      if (!isOpen(H, 'hors_piste')) bad('hors-piste', 'fermé avec la grande surprise');
+      const st = runInit('hors_piste'); st.over = 'won'; st.n = 20;
+      const d1 = new Date('2026-12-17T10:00:00'), d1b = new Date('2026-12-17T18:00:00'), d2 = new Date('2026-12-18T09:00:00');
+      const b1 = winBonus(H, 'hors_piste', d1), r1 = recordRun(H, st, d1), b2 = winBonus(H, 'hors_piste', d1b); recordRun(H, st, d1b);
+      const b3 = winBonus(H, 'hors_piste', d2);
+      if (b1 !== 40 || b2 !== 0 || b3 !== 40) bad('bonus', `hors-piste : ${b1} puis ${b2} le même jour, ${b3} le lendemain (attendu 40, 0, 40)`);
+      if (!r1.goldTail || !H.goldTail || H.tails.length !== 0) bad('hors-piste', 'la queue d\'or : à part, pas dans S.tails');
+      if (winBonus(H, 'renard3', d1) !== RUNS.renard3.bonus) bad('bonus', 'renard 3 ne doit pas être limité sans décision');
+    }
+    {
+      // dictées : la phrase avec son blanc rempli redonne la phrase lue ; chaque cible donne une question
+      S2DATA.phrases.forEach(x => x.targets.forEach((t, i) => {
+        const b = phraseBlank(x, i);
+        if (b.before + t.a + b.after !== x.say) bad('dictée ' + x.id, `cible ${i} : le blanc rempli ne redonne pas la phrase`);
+        const k = `p:${x.id}:${i}`, qt = hpQuestion(k), qc = questionFromKey(k);
+        if (!qt || qt.kind !== 'type' || qt.answer !== t.a || qt.key !== k) bad('dictée ' + x.id, `cible ${i} : pas de question à taper`);
+        if (!qc || !qc.options.includes(t.a) || qc.options.length !== 1 + t.o.length) bad('dictée ' + x.id, `cible ${i} : pas de question à choix pour la piste des erreurs`);
+      }));
+      const H = migrate({}); noteMiss(H, `p:${S2DATA.phrases[0].id}:0`);
+      if (H.miss[`p:${S2DATA.phrases[0].id}:0`] !== 1 || !hpPool(H)[`p:${S2DATA.phrases[0].id}:0`]) bad('dictée', 'une cible ratée ne va pas dans S.miss');
+    }
+
+    // 14. Courses laissées en route : exactement une ligne « abandonnée »
+    {
+      const six = () => { const H = migrate({}), st = runInit('slalom_bleu'), t0 = Date.now() - 60000; for (let i = 0; i < 6; i++) { runAnswer(st, i % 3 !== 0, 4); runChase(st); saveOpenRun(H, st, t0); } return H; };
+      const Q = six(); closeOpenRun(Q); closeOpenRun(Q);   // quitter, puis lancer une autre course
+      const P = migrate(JSON.parse(JSON.stringify(six()))); closeOpenRun(P); closeOpenRun(migrate(JSON.parse(JSON.stringify(P))));   // fermer la page, recharger deux fois
+      [['quitter', Q], ['fermer la page', P]].forEach(([w, H]) => {
+        const q = H.runLog.filter(x => x.quit), h = H.history.filter(x => x.quit);
+        if (q.length !== 1 || h.length !== 1 || h[0].note !== 'abandonnée · 6 questions · 2 chutes') bad('abandon', `${w} : ${q.length} ligne(s) « abandonnée » (${h[0] && h[0].note})`);
+        if (H.runs.slalom_bleu.plays !== 1 || H.runs.slalom_bleu.wins !== 0 || h[0].st !== 0 || H.best.slalom_bleu) bad('abandon', `${w} : compte comme partie, sans victoire ni étoile`);
+      });
+      const E = six(), st = runInit('slalom_bleu'); st.over = 'won'; recordRun(E, st);
+      if (E.openRun || closeOpenRun(E)) bad('abandon', 'une course finie ne doit pas être notée abandonnée');
+      if (calibration(Q).find(c => c.course === 'slalom').rows[0].runs !== 0) bad('abandon', 'une course abandonnée ne compte pas comme gagnée ou perdue');
+    }
+
+    // 15. Rien n'a bougé : les lignes de RUNS d'avant sont identiques
+    const RUNS_S2 = { renard1: [10, 10, 50, 2, 1, 10], renard2: [10, 10, 50, 2.5, 2, 20], renard3: [10, 10, 50, 3, 3, 30], slalom_bleu: [15, 25, 60, 6, 1, 10], slalom_rouge: [15, 25, 60, 4, 2, 20], slalom_noir: [20, 25, 60, 6, 3, 30], geant_bleu: [15, 25, 60, 6, 1, 10], geant_rouge: [15, 25, 60, 4, 2, 20], geant_noir: [20, 25, 60, 6, 3, 30], erreurs: [15, 25, 60, 6, 1, 10] };
+    Object.entries(RUNS_S2).forEach(([id, v]) => { const R = RUNS[id], keys = Object.keys(R).sort().join(); if (JSON.stringify([R.limit, R.start, R.finish, R.pace, R.carrot, R.bonus]) !== JSON.stringify(v) || keys !== 'bonus,carrot,course,finish,level,limit,pace,start') bad('RUNS', `la ligne ${id} a changé`); });
 
     // 12. Fichiers audio
     const audio = [...new Set([...ids, ...AUDIO_DATA.extra.map(x => x.id), ...SONS.map(s => s.audio), ...S2DATA.gates.map(g => g.id), ...S2DATA.phrases.map(p => p.id)])];

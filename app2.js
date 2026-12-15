@@ -12,8 +12,16 @@ function tailSVG(angle, k) {
     ${dots.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${r > 1.5 ? '#ffe9a8' : '#fff'}"/>`).join('')}
   </g>`;
 }
+/* La queue d'or (hors-piste) : au centre de l'éventail, plus longue, pour dépasser entre les oreilles */
+function goldTailSVG() {
+  return `<g class="tail gold-tail" transform="translate(100 196) scale(1.5 1.55) translate(-100 -196)" style="--k:9">
+    <path d="M100 196 C86 170 80 128 96 84 C99 76 104 74 106 82 C116 112 118 150 106 182 Z" fill="url(#lxGold)" stroke="#fff1b0" stroke-width="1.8"/>
+    ${[[101, 96, 1.3], [97, 110, 1], [104, 124, 1.1]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/>`).join('')}
+  </g>`;
+}
 function lanexSVG(o = {}) {
   const n = o.tails != null ? o.tails : S.tails.length, F = '#2a2433', L = '#4b4060';
+  const gold = o.gold != null ? o.gold : !o.bare && o.tails == null && !!S.goldTail;
   const on = id => !o.bare && isOn(id);
   return `<svg viewBox="-45 -5 290 268" class="rabbit lanex" aria-label="Pirouette la Lanex">
   <defs>
@@ -21,8 +29,10 @@ function lanexSVG(o = {}) {
     <radialGradient id="lxGem" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#e8d2ff"/><stop offset=".5" stop-color="#a66bf0"/><stop offset="1" stop-color="#5b2aa6"/></radialGradient>
     <radialGradient id="lxEye" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#1a1024"/><stop offset=".45" stop-color="#1a1024"/><stop offset=".5" stop-color="#b47cff"/><stop offset="1" stop-color="#6a2fc0"/></radialGradient>
     <linearGradient id="lxGog" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb347" stop-opacity=".85"/><stop offset="1" stop-color="#ff5c8a" stop-opacity=".75"/></linearGradient>
+    <linearGradient id="lxGold" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#b8860b"/><stop offset=".55" stop-color="#ffd34d"/><stop offset="1" stop-color="#fff6c8"/></linearGradient>
   </defs>
   ${on('traineau') ? `<path d="M10 206 Q4 150 30 150 L40 214 Z" fill="#a61e1e" stroke="#ffd34d" stroke-width="3"/>` : ''}
+  ${gold ? goldTailSVG() : ''}
   ${TAIL_ANGLES.slice(0, n).map((a, k) => tailSVG(a, k)).join('')}
   ${on('ailes') ? `<g class="acc wings"><ellipse cx="48" cy="160" rx="34" ry="52" transform="rotate(-30 48 160)" fill="#d9f1ff" stroke="#8fd0ff" stroke-width="3" opacity=".9"/><ellipse cx="152" cy="160" rx="34" ry="52" transform="rotate(30 152 160)" fill="#d9f1ff" stroke="#8fd0ff" stroke-width="3" opacity=".9"/></g>` : ''}
   ${on('cape') ? `<g class="acc"><path d="M62 150 Q100 136 138 150 L166 238 Q100 252 34 238 Z" fill="#6b3fc4"/><path d="M62 150 Q100 136 138 150 L140 160 Q100 148 60 160Z" fill="#4e2a99"/><text x="52" y="222" font-size="14" fill="#fff">✦</text><text x="135" y="215" font-size="12" fill="#ffd34d">★</text></g>` : ''}
@@ -122,6 +132,7 @@ function phraseCheck() {
   let k = 0;
   q.targets.forEach((t, i) => {
     const ok = t.options[G.pick[i]] === t.a; if (ok) k++;
+    if (!ok && !G.retry) noteMiss(S, `p:${q.pid}:${i}`);   // pour la piste des erreurs et le hors-piste (premier passage seulement)
     document.getElementById('slot' + i).classList.add(ok ? 'ok' : 'ko');
     if (!ok) document.getElementById('slot' + i).innerHTML = `<s>${t.options[G.pick[i]]}</s> ${t.a}`;
     t.options.forEach((o, j) => { const b = document.getElementById(`c${i}_${j}`); b.disabled = true; if (o === t.a) b.classList.add('correct'); else if (j === G.pick[i]) b.classList.add('wrong'); });
@@ -155,20 +166,33 @@ let RUN = null;
 const runSec = () => Math.round((Date.now() - RUN.start) / 1000);
 function stopRun() { if (RUN) { cancelAnimationFrame(RUN.raf); clearTimeout(RUN.timer); } }
 
+/* Une nouvelle course : celle laissée en route avant est d'abord notée « abandonnée » */
+function newRun(id) { if (closeOpenRun(S)) save(); return { id, g: game(id), st: runInit(id), deck: makeDeck(id), start: Date.now(), earned: 0, cured: 0 }; }
 function startRun(id) {
   if (!isOpen(S, id)) { toast(lockText(S, id)); return; }
-  RUN = { id, g: game(id), st: runInit(id), deck: makeDeck(id), start: Date.now(), earned: 0 };
+  RUN = newRun(id);
   const target = '#course/' + id;
   if (location.hash === target) showRunQ(); else location.hash = target;
 }
 function showRunRoute(id) {
   if (!game(id) || !game(id).run) return go('#');
-  if (!RUN || RUN.id !== id || RUN.ended) { if (!isOpen(S, id)) { toast(lockText(S, id)); return go('#monde/' + game(id).world); } RUN = { id, g: game(id), st: runInit(id), deck: makeDeck(id), start: Date.now(), earned: 0 }; }
+  if (!RUN || RUN.id !== id || RUN.ended) { if (!isOpen(S, id)) { toast(lockText(S, id)); return go('#monde/' + game(id).world); } RUN = newRun(id); }
   showRunQ();
 }
 
+/* Hors-piste : la coureuse avance d'une porte par question, l'avalanche d'un cran par chute */
+const hpRunnerPos = st => 24 + 76 * Math.min(st.n, st.R.fixed) / st.R.fixed;   // on part à 24 % : l'avalanche se voit dès la première porte
+const hpAvalPos = st => hpRunnerPos(st) - 6 * (st.R.maxFalls + 1 - Math.min(st.falls, st.R.maxFalls + 1));
+const hpGap = st => `Porte <b>${Math.min(st.n + (st.over ? 0 : 1), st.R.fixed)}</b> / ${st.R.fixed} · 🌨️ ${'●'.repeat(Math.min(st.falls, st.R.maxFalls + 1))}${'○'.repeat(Math.max(0, st.R.maxFalls + 1 - st.falls))}`;
 function trackHTML() {
-  const st = RUN.st, R = st.R, p = Math.max(0, Math.min(100, 100 * st.lead / R.finish));
+  const st = RUN.st, R = st.R;
+  if (R.fixed) return `<div class="track ${R.course}">
+    <div class="lane"></div><div class="flag">🏁</div>
+    <div class="chaser" id="chaser" style="left:${hpAvalPos(st)}%"><span class="aval">🌨️</span></div>
+    <div class="runner" id="runner" style="left:${hpRunnerPos(st)}%">${lanexSVG()}</div>
+    <div class="lead" id="gap">${hpGap(st)}</div>
+  </div>`;
+  const p = Math.max(0, Math.min(100, 100 * st.lead / R.finish));
   return `<div class="track ${R.course}">
     <div class="lane"></div><div class="flag">🏁</div>
     <div class="chaser">${R.course === 'renard' ? '🦊' : '<span class="aval">🌨️</span>'}</div>
@@ -178,9 +202,15 @@ function trackHTML() {
 }
 function moveRunner() {
   const st = RUN.st, el = document.getElementById('runner'); if (!el) return;
+  document.getElementById('falls').textContent = st.falls;
+  if (st.R.fixed) {
+    el.style.left = hpRunnerPos(st) + '%';
+    document.getElementById('chaser').style.left = hpAvalPos(st) + '%';
+    document.getElementById('gap').innerHTML = hpGap(st);
+    return;
+  }
   el.style.left = Math.max(0, Math.min(100, 100 * st.lead / st.R.finish)) + '%';
   document.getElementById('gap').innerHTML = `Avance : <b>${st.lead}</b> / ${st.R.finish}`;
-  document.getElementById('falls').textContent = st.falls;
 }
 function floatTxt(txt, cls) {
   const el = document.getElementById('runner'); if (!el) return;
@@ -270,25 +300,28 @@ function runResult(ok, t) {
   RUN.locked = true; cancelAnimationFrame(RUN.raf);
   const st = RUN.st, q = RUN.q, R = st.R, before = st.lead;
   runAnswer(st, ok, t); noteResult(q, ok);
-  if (q.wordId) { const x = S.words[q.wordId] || { seen: 0, wrong: 0 }; x.seen++; if (!ok) x.wrong++; S.words[q.wordId] = x; }
-  if (q.kind === 'keypad') { const f = S.facts[q.key.slice(2)] || { n: 0, wrong: 0, slow: 0, t: 0 }; f.n++; f.t += t || R.limit; if (!ok) f.wrong++; else if (t >= 5) f.slow++; S.facts[q.key.slice(2)] = f; }
+  if (!ok) st.missed.push(q.right);
+  noteStats(S, q, ok, t, R.limit);
+  saveOpenRun(S, st, RUN.start);
   const fb = document.getElementById('fb'), qc = document.getElementById('qc'); qc.classList.add('done');
   if (ok) {
     if (RUN.id === 'erreurs' && S.miss[q.key]) S.miss[q.key]--;
+    if (R.fixed && hpRight(S, q.key, isoDay(new Date()))) RUN.cured++;
     let c = 0; if (!q.again) { c = R.carrot; S.carrots += c; RUN.earned += c; }
     const el = document.getElementById('carrots'); if (el) { el.textContent = S.carrots; el.parentElement.classList.add('bump'); }
-    sfx.ok(); qc.classList.add('flash-green'); floatTxt(`+${st.lead - before}`, 'up');
+    const gain = R.fixed ? 'Porte franchie !' : `+${st.lead - before} d'avance`;
+    sfx.ok(); qc.classList.add('flash-green'); floatTxt(R.fixed ? '✓' : `+${st.lead - before}`, 'up');
     fb.className = 'feedback show ok';
-    fb.innerHTML = `<div class="fb-title">⛷️ ${pick(CHEERS)} <span class="plus">+${st.lead - before} d'avance${c ? ` · +${c} 🥕` : ''}</span></div>`;
+    fb.innerHTML = `<div class="fb-title">⛷️ ${pick(CHEERS)} <span class="plus">${gain}${c ? ` · +${c} 🥕` : ''}</span></div>`;
     save(); moveRunner();
     RUN.timer = setTimeout(runAfter, 750);
   } else {
-    S.miss[q.key] = (S.miss[q.key] || 0) + 1; st.missed.push(q.right); RUN.deck.again(q);
+    noteMiss(S, q.key); RUN.deck.again(q);
     if (q.kind === 'keypad') document.getElementById('ans').innerHTML = `${RUN.input ? `<s>${RUN.input}</s> ` : ''}${q.answer}`;
     if (q.kind === 'type') document.getElementById('typed').innerHTML = RUN.input ? `<s>${RUN.input}</s>` : '';
-    sfx.ko(); qc.classList.add('flash-red'); floatTxt('−5', 'down');
+    sfx.ko(); qc.classList.add('flash-red'); floatTxt(R.fixed ? '🌨️' : '−5', 'down');
     fb.className = 'feedback show ko';
-    fb.innerHTML = `<div class="fb-title">💥 Oups ! Pirouette a chuté${t == null ? ' (temps écoulé)' : ''} : −5</div>
+    fb.innerHTML = `<div class="fb-title">💥 Oups ! Pirouette a chuté${t == null ? ' (temps écoulé)' : ''}${R.fixed ? ` : l'avalanche se rapproche (${st.falls} / ${R.maxFalls + 1})` : ' : −5'}</div>
       <div class="fb-right">La bonne réponse : <b>${q.right}</b></div><div class="fb-ex">${q.explain || ''}</div>
       <button class="btn-main" onclick="runAfter()">Je repars ⛷️</button>`;
     save(); moveRunner();
@@ -300,21 +333,23 @@ function runResult(ok, t) {
 function runAfter() {
   if (!RUN || RUN.after) return; RUN.after = true; clearTimeout(RUN.timer);
   const st = RUN.st;
-  if (!st.over) { runChase(st); moveRunner(); document.querySelector('.chaser').classList.add('lunge'); }
+  if (!st.over && !st.R.fixed) { runChase(st); moveRunner(); document.querySelector('.chaser').classList.add('lunge'); }
   RUN.timer = setTimeout(st.over ? endRun : showRunQ, st.over ? 900 : 650);
 }
 
 function endRun() {
   const st = RUN.st, R = st.R, id = RUN.id, g = RUN.g, won = st.over === 'won';
   RUN.ended = true;
-  const before = Object.fromEntries(Object.keys(NEEDS).map(k => [k, isOpen(S, k)]));
-  const res = recordRun(S, st), bonus = won ? R.bonus : 0;
+  const before = Object.fromEntries(OPENABLE().map(k => [k, isOpen(S, k)]));
+  const bonus = won ? winBonus(S, id) : 0, bonusSkipped = won && !bonus && R.bonus;
+  const res = recordRun(S, st);
   S.carrots += bonus;
   const med = median(st.times);
   record(id, st.right, st.n, res.stars, `${won ? 'gagnée' : 'rattrapée'} · ${st.falls} chute${st.falls > 1 ? 's' : ''}${med ? ' · médiane ' + fmtS(med) : ''}`, runSec());
-  const opened = Object.keys(NEEDS).filter(k => !before[k] && isOpen(S, k)).map(k => game(k).title);
-  const fox = R.course === 'renard';
-  const msg = won ? (fox ? `Goupil abandonne ! Tu as ${R.finish} pas d'avance.` : 'Tu as distancé l\'avalanche !')
+  const opened = OPENABLE().filter(k => !before[k] && isOpen(S, k)).map(k => game(k).title);
+  const fox = R.course === 'renard', hp = !!R.fixed;
+  const msg = hp ? (won ? `Tu as franchi les ${R.fixed} portes du Hors-piste !` : 'L\'avalanche t\'a rattrapée… Ces erreurs, tu les connais déjà un peu mieux. Pirouette remonte et réessaie !')
+    : won ? (fox ? `Goupil abandonne ! Tu as ${R.finish} pas d'avance.` : 'Tu as distancé l\'avalanche !')
     : (fox ? 'Goupil t\'a rattrapée… Tu peux rejouer autant que tu veux !' : 'L\'avalanche t\'a rattrapée… Pirouette remonte et réessaie !');
   $app.innerHTML = `${header("go('#')")}
   <section class="result">
@@ -323,9 +358,11 @@ function endRun() {
     <div class="big-stars">${starsHTML(res.stars)}</div>
     <p class="msg"><b>${msg}</b></p>
     <p class="score">${st.right} bonne${st.right > 1 ? 's' : ''} réponse${st.right > 1 ? 's' : ''} · ${st.falls} chute${st.falls > 1 ? 's' : ''}${med ? ` · temps médian ${fmtS(med)}` : ''}</p>
-    <p class="earned">Tu as gagné <b>${RUN.earned + bonus} 🥕</b>${bonus ? ` (dont ${bonus} de bonus de victoire !)` : ''}</p>
+    <p class="earned">Tu as gagné <b>${RUN.earned + bonus} 🥕</b>${bonus ? ` (dont ${bonus} de bonus de victoire !)` : bonusSkipped ? ' (le bonus de victoire, c\'est une fois par jour : reviens demain !)' : ''}</p>
     ${res.newTail ? `<p class="record">🌠 Une nouvelle queue étoilée pousse à Pirouette ! (${S.tails.length} / 9)</p>` : ''}
     ${res.ninth ? `<p class="record big">🌟 Pirouette est une Lanex aux neuf queues !</p>` : ''}
+    ${res.goldTail ? `<p class="record big gold-txt">✨ Une queue d'or ! On croyait que les Lanex s'arrêtaient à neuf…</p>` : ''}
+    ${hp && RUN.cured ? `<p class="shop-hint">❄️ ${RUN.cured} erreur${RUN.cured > 1 ? 's' : ''} guérie${RUN.cured > 1 ? 's' : ''} : tapée${RUN.cured > 1 ? 's' : ''} juste deux jours différents, elle${RUN.cured > 1 ? 's' : ''} quitte${RUN.cured > 1 ? 'nt' : ''} le hors-piste !</p>` : ''}
     ${opened.map(t => `<p class="shop-hint">🔓 Nouvelle piste ouverte : <b>${t}</b></p>`).join('')}
     ${id === 'slalom_rouge' || id === 'geant_rouge' ? (won && !isOpen(S, id.replace('rouge', 'noir')) ? `<p class="shop-hint">⚫ Pour ouvrir la piste noire : gagne la rouge avec <b>1 chute au plus</b>.</p>` : '') : ''}
     ${won && id.endsWith('_noir') && !res.surprise && !S.surprise ? `<p class="shop-hint">${st.falls <= 3 ? '✅ Piste noire propre (3 chutes au plus) : elle compte pour le coffre !' : `Pour le coffre, il faut 3 chutes au plus (tu en as fait ${st.falls}). Réessaie !`}</p>` : ''}
@@ -341,7 +378,7 @@ function endRun() {
   if (res.surprise) setTimeout(() => { if (location.hash === '#course/' + id) go('#surprise'); }, 3500);
 }
 function quitRun() {
-  if (confirm('Quitter la course ? Tes carottes déjà gagnées sont gardées.')) { stopRun(); const w = RUN.g.world; RUN = null; go('#monde/' + w); }
+  if (confirm('Quitter la course ? Tes carottes déjà gagnées sont gardées.')) { stopRun(); closeOpenRun(S); save(); const w = RUN.g.world; RUN = null; go('#monde/' + w); }
 }
 
 /* Clavier physique (ordinateur) pendant une course */
@@ -358,4 +395,6 @@ document.addEventListener('keydown', e => {
   const k = parseInt(e.key, 10); if (k >= 1 && k <= q.options.length) runPick(k - 1);
 });
 
+// une course laissée en route quand la page a été fermée : notée « abandonnée »
+if (closeOpenRun(S)) save();
 route();
