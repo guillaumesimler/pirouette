@@ -140,7 +140,7 @@ L'histoire de la saison 2 est tenue dans le vault (`stories/pirouette_s2.md`) ; 
 
 | Piste | Temps | Départ | Arrivée | Rythme | 🥕 par réponse | Bonus victoire |
 |---|---|---|---|---|---|---|
-| Renard 1 / 2 / 3 | 10 s | 10 | 50 | 2 / 2,5 / 3 | 1 / 2 / 3 | 10 / 20 / 30 |
+| Renard 1 / 2 / 3 | 10 s | 10 | 50 | 2 / 2,5 / 3 | 1 / 2 / 3 | 10 / 20 / 30 (renard 3 : à la première victoire du jour seulement, depuis le 15/12) |
 | Slalom et Géant bleus | 15 s | 25 | 60 | 6 | 1 | 10 |
 | Slalom et Géant rouges | 15 s | 25 | 60 | 4 | 2 | 20 |
 | Slalom et Géant noirs (on tape) | 20 s | 25 | 60 | 6 | 3 | 30 |

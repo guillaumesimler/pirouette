@@ -161,7 +161,7 @@ const RUNS = {
 };
 
 /* Bonus de victoire payé à la première victoire du jour seulement (les carottes par bonne réponse, toujours) */
-const BONUS_ONCE_A_DAY = ['ours1', 'ours2', 'ours3', 'hors_piste'];
+const BONUS_ONCE_A_DAY = ['ours1', 'ours2', 'ours3', 'hors_piste', 'renard3'];   // renard3 : décision du 15/12
 
 /* Le Géant des Verbes : les 12 verbes au présent (je, tu, il, nous, vous, ils)
    et, pour chaque personne, 3 formes fausses proches. */

@@ -265,7 +265,10 @@
       const b3 = winBonus(H, 'hors_piste', d2);
       if (b1 !== 40 || b2 !== 0 || b3 !== 40) bad('bonus', `hors-piste : ${b1} puis ${b2} le même jour, ${b3} le lendemain (attendu 40, 0, 40)`);
       if (!r1.goldTail || !H.goldTail || H.tails.length !== 0) bad('hors-piste', 'la queue d\'or : à part, pas dans S.tails');
-      if (winBonus(H, 'renard3', d1) !== RUNS.renard3.bonus) bad('bonus', 'renard 3 ne doit pas être limité sans décision');
+      { const st3 = runInit('renard3'); st3.over = 'won';
+        const a = winBonus(H, 'renard3', d1); recordRun(H, st3, d1); const b = winBonus(H, 'renard3', d1b), c = winBonus(H, 'renard3', d2);
+        if (a !== 30 || b !== 0 || c !== 30) bad('bonus', `renard 3 : ${a}, ${b} le même jour, ${c} le lendemain (attendu 30, 0, 30)`); }
+      if (winBonus(H, 'renard2', d1) !== RUNS.renard2.bonus) bad('bonus', 'renard 2 ne doit pas être limité');
     }
     {
       // dictées : la phrase avec son blanc rempli redonne la phrase lue ; chaque cible donne une question
