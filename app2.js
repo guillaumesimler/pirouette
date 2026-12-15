@@ -334,7 +334,7 @@ function typeKey(k) {
   if (k === 'back') RUN.input = RUN.input.slice(0, -1);
   else if (k === 'ok') {
     if (!RUN.input.trim()) return;
-    const q = RUN.q, ok = (q.accept || [q.answer]).map(norm).includes(norm(RUN.input));
+    const q = RUN.q, ok = typedOk(q, RUN.input);
     return runResult(ok, runDt());
   } else if (RUN.input.length < 30) RUN.input += k;
   document.getElementById('typed').textContent = RUN.input;

@@ -43,6 +43,14 @@ function weightedWords(pool) {
 
 const wordExplain = w => `On écrit : <span class="word-big">${w.w}</span>${w.tip ? `<div class="tip">💡 ${w.tip}</div>` : ''}`;
 const norm = s => s.trim().replace(/[’`´]/g, "'").replace(/\s+/g, ' ').replace(/oe/g, 'œ').replace(/Oe/g, 'Œ').toLowerCase();
+/* Réponse tapée : le mot seul, ou avec ce qui est affiché devant (« un camion »), ou toute la phrase entendue
+   (« est-ce un homme », « c'est le moment de… ») ; la ponctuation et les tirets typographiques ne comptent pas */
+const normTyped = s => norm(s.replace(/[‐‑–—]/g, '-').replace(/[?!.,;:«»"…]/g, ' '));
+function typedOk(q, input) {
+  const ok = (q.accept || [q.answer]).flatMap(a => [a, (q.pre || '') + a]);
+  if (q.say) ok.push(q.say);
+  return ok.map(normTyped).includes(normTyped(input));
+}
 
 /* ---------- Slalom des Mots ---------- */
 const FORMS = ["c'est", "s'est", 'ces', 'ses', 'sait', 'sais'];

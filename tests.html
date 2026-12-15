@@ -358,6 +358,18 @@
       if (calibration(m2).length !== 4 || calibration(m2)[3].course !== 'ours') bad('bilan', 'pas de ligne Vortex dans le calibrage');
     }
 
+    // 18. Réponse tapée : le mot seul ou toute la phrase entendue
+    {
+      const T = (where, q, yes, no) => { yes.forEach(s => { if (!typedOk(q, s)) bad('tapé', `${where} : « ${s} » refusé`); }); no.forEach(s => { if (typedOk(q, s)) bad('tapé', `${where} : « ${s} » accepté`); }); };
+      const we = ALL_WORDS.find(w => w.id === 'estce');
+      T('est-ce', wordQ(we, 'noir'), ['est-ce', 'Est-ce', 'est-ce un homme', 'Est-ce un homme ?', 'est–ce'], ['est ce', 'est-ce un', 'esce']);
+      const wc = ALL_WORDS.find(w => w.w === 'un camion');
+      if (wc) T('un camion', wordQ(wc, 'noir'), ['camion', 'un camion'], ['camions', 'une camion']);
+      const g1 = S2DATA.gates.find(x => x.id === 'g01');
+      T('porte g01', gateQ(g1, 'type'), ["c'est", "C'est", "c'est le moment de faire une entrée triomphale dans le village"], ["s'est", "s'est le moment de faire une entrée triomphale dans le village", "c'est le moment"]);
+      const vq = verbQ('faire', 0, 'type'); T('verbe', vq, [vq.answer], ['fai']);
+    }
+
     // 15. Rien n'a bougé : les lignes de RUNS d'avant sont identiques
     const RUNS_S2 = { renard1: [10, 10, 50, 2, 1, 10], renard2: [10, 10, 50, 2.5, 2, 20], renard3: [10, 10, 50, 3, 3, 30], slalom_bleu: [15, 25, 60, 6, 1, 10], slalom_rouge: [15, 25, 60, 4, 2, 20], slalom_noir: [20, 25, 60, 6, 3, 30], geant_bleu: [15, 25, 60, 6, 1, 10], geant_rouge: [15, 25, 60, 4, 2, 20], geant_noir: [20, 25, 60, 6, 3, 30], erreurs: [15, 25, 60, 6, 1, 10] };
     Object.entries(RUNS_S2).forEach(([id, v]) => { const R = RUNS[id], keys = Object.keys(R).sort().join(); if (JSON.stringify([R.limit, R.start, R.finish, R.pace, R.carrot, R.bonus]) !== JSON.stringify(v) || keys !== 'bonus,carrot,course,finish,level,limit,pace,start') bad('RUNS', `la ligne ${id} a changé`); });
